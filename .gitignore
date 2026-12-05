@@ -1,0 +1,13 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Reference code cloned for development (separate upstream repos, re-clonable; see agents.local.md)
+resources/
+
+# macOS
+.DS_Store
+
+# Claude Code: one person's machine, may collect secrets
+.claude/settings.local.json
