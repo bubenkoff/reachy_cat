@@ -1,14 +1,26 @@
 # Reachy Mini Local Configuration
 
 ## Setup Status
-Setup complete: NO (reachy-mini SDK, `hf` CLI and `reachy-mini-app-assistant` not installed yet;
-reference apps not cloned yet; resources path not chosen yet)
+Setup complete: YES, except `hf auth login` (the user must run it) and creating the app.
+- Mac venv: `~/projects/reachy_cat/.venv` (Python 3.12.16, uv), with `reachy-mini[opencv]==1.15.1`,
+  matching the robot. This is an **Intel Mac**: reachy-mini 1.15.1 pins onnxruntime==1.27.0,
+  which has no macOS x86_64 wheel, so install with an override:
+  `echo "onnxruntime<1.27" > ort-override.txt && VIRTUAL_ENV=.venv uv pip install "reachy-mini[opencv]==1.15.1" --override ort-override.txt`
+  (resolves to onnxruntime 1.23.2). A plain `uv pip install reachy-mini` silently falls back to 1.8.4.
+- Verified 2026-12-05: `ReachyMini(host="reachy-mini.local", connection_mode="network")` connects
+  from the Mac in about 4 s; camera frames come over WebRTC at 1280×720.
+- Resources (reference repos, gitignored): `~/projects/reachy_cat/resources/` (reachy_mini,
+  reachy_mini_conversation_app, reachy_mini_dances_library, marionette, fire_nation_attacked,
+  spaceship_game, reachy_mini_radio, reachy_mini_simon, hand_tracker_v2). Re-clone with the list
+  in `resources/reachy_mini/skills/setup-environment.md`.
+- Git: project repo https://github.com/bubenkoff/reachy_cat (private, created 2026-12-05).
+- Publishing (user's choice): **private** HF Space (`--publish --private`).
 
 ## User Environment
 - Robot type: Wireless (reached at `ssh pollen@reachy-mini.local`)
 - OS: macOS (Darwin 24.6, x86_64), shell zsh
-- Python env tool: uv 0.13.10 (system Python is 3.15: pin the venv to a version the SDK supports, e.g. 3.12)
-- Resources path: TBD (default `~/reachy_mini_resources/`)
+- Python env tool: uv 0.13.10 (system Python is 3.15; the venv uses 3.12, the same as the robot)
+- Resources path: ~/projects/reachy_cat/resources/ (user's choice, gitignored)
 - Reference clone used so far: a throwaway copy in the session scratchpad, not permanent
 
 ## App
