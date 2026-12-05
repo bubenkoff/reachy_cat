@@ -18,9 +18,12 @@ Setup complete: YES (2026-12-05). HF CLI logged in as the user's account.
   (created by `reachy-mini-app-assistant create reachy_cat . --publish --private`).
 - Repo layout: ONE git repo (GitHub). The app package lives in `reachy_cat/` (HF Space content);
   plan.md, wiring.md and agents.local.md sit at the root. The assistant's nested `reachy_cat/.git`
-  was removed (its only commit was already on HF). Git push to HF over HTTPS has no stored
-  credential, so publish the app folder with the HF API:
-  `.venv/bin/hf upload bubenkoff/reachy_cat reachy_cat . --repo-type space --exclude "__pycache__/*" "build/*" "*.egg-info/*"`
+  was removed (its only commit was already on HF).
+  Publish the app folder to the Space with git over SSH (the user's key is on HF, verified
+  2026-12-05): `git subtree push --prefix reachy_cat hf main` (remote `hf` =
+  git@hf.co:spaces/bubenkoff/reachy_cat). The first push was a one-time force push replacing the
+  assistant's scaffold commits; the Space now mirrors `reachy_cat/`, including HF's
+  `.gitattributes`. Push to GitHub separately: `git push origin main`.
   Validate with `.venv/bin/reachy-mini-app-assistant check reachy_cat`.
 - Simulator: `.venv` has the `[mujoco]` extra. Motion works headless
   (`.venv/bin/python -m reachy_mini.daemon.app.main --sim --headless --scene minimal`), but the
