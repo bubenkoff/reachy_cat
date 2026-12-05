@@ -40,7 +40,8 @@ Setup complete: YES (2026-12-05). HF CLI logged in as the user's account.
 - Idea: "reachy_cat", play with the user's cat. A laser pointer is mounted on the head;
   the robot detects the cat with its camera, switches the laser on and plays with it.
 - Flavour: Python app (created 2026-12-05)
-- Plan: see `plan.md`. The user said to build against the simulator until the laser hardware arrives.
+- Plan: see `plan.md`. The user said to build against the simulator until the laser hardware arrives. Games start automatically (with guardrails), per the user, 2026-12-05.
+- Publishing is automatic: `.github/workflows/sync-hf-space.yml` mirrors `reachy_cat/` to the Space on push (needs the `HF_TOKEN` repo secret, which the user sets). Manual fallback: `git subtree push --prefix reachy_cat hf main`.
 
 ## Laser hardware
 - Ordered by the user on 2026-12-05 (Saturday), presumably from TinyTronics: M5Stack AtomS3 Lite

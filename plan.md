@@ -186,7 +186,11 @@ Answer:
 **Q5. Unattended or supervised?** Should it start games by itself whenever it sees the cat
 (e.g. at most N games a day, only during certain hours), or only when you press start (antenna
 or phone)?
-Answer:
+Answer (2026-12-05, the user asked for "good and automatic"): **automatic**. The robot watches,
+and when it sees the cat it starts a game by itself. Guardrails, all adjustable in the phone UI:
+games of about 3–5 min, a cooldown between games (e.g. 30 min), a daily limit (e.g. 6 games),
+and quiet hours (e.g. none between 23:00 and 08:00). The laser is only on while the cat is in
+view. A manual start/stop (antenna press or phone) and an "auto mode off" switch stay available.
 
 **Q6. Publishing.** The guide's default is to create the app as a **public** Hugging Face Space
 right away (`--publish`), which needs a Hugging Face account and `hf auth login`. Public,

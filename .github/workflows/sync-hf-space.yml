@@ -1,0 +1,34 @@
+# Mirror the app folder (reachy_cat/) to the private Hugging Face Space on every push to main.
+# GitHub is the source of truth; the Space is overwritten with the folder's history.
+# Needs a repo secret HF_TOKEN: a Hugging Face token with write access to the Space.
+name: Sync app to Hugging Face Space
+
+on:
+  push:
+    branches: [main]
+    paths: ["reachy_cat/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: sync-hf-space
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Push reachy_cat/ to the Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::warning::HF_TOKEN secret is not set; skipping the Space sync."
+            exit 0
+          fi
+          git subtree split --prefix reachy_cat -b hf-main
+          git push --force "https://bubenkoff:${HF_TOKEN}@huggingface.co/spaces/bubenkoff/reachy_cat" hf-main:main
