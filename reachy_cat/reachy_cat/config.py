@@ -1,0 +1,122 @@
+"""User settings and daily play statistics, persisted as JSON in the user's home directory."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import logging
+import threading
+from pathlib import Path
+
+from pydantic import BaseModel, Field, ValidationError
+
+log = logging.getLogger(__name__)
+
+STATE_DIR = Path.home() / ".config" / "reachy_cat"
+
+# Hard safety limits that no setting can exceed.
+MAX_LASER_DUTY = 0.2  # fraction of time the laser is on (PWM); ~1 mW average for a 5 mW module
+MIN_PITCH_DEG = 5.0  # the beam always points at least this much downward
+
+
+class Settings(BaseModel):
+    """Everything the phone UI can change."""
+
+    auto_mode: bool = Field(True, description="Start games by itself when the cat shows up")
+    game_minutes: float = Field(4.0, ge=0.5, le=15)
+    cooldown_minutes: float = Field(30.0, ge=0, le=24 * 60)
+    max_games_per_day: int = Field(6, ge=0, le=50)
+    quiet_start: str = Field("23:00", pattern=r"^\d{2}:\d{2}$", description="No automatic games from...")
+    quiet_end: str = Field("08:00", pattern=r"^\d{2}:\d{2}$", description="...until")
+
+    robot_height_m: float = Field(0.20, ge=0.05, le=2.0, description="Head height above the floor")
+    min_pitch_deg: float = Field(10.0, ge=MIN_PITCH_DEG, le=40, description="Beam points at least this far down")
+    max_range_m: float = Field(1.8, ge=0.3, le=5.0, description="Farthest dot distance from the robot")
+    max_yaw_deg: float = Field(60.0, ge=10, le=150, description="How far left/right the dot may go")
+
+    laser_duty: float = Field(0.2, gt=0, le=MAX_LASER_DUTY, description="Laser brightness (PWM duty, capped)")
+    laser_port: str = Field("auto", description="'auto', 'virtual' or a serial port path")
+    laser_yaw_offset_deg: float = Field(0.0, ge=-20, le=20)
+    laser_pitch_offset_deg: float = Field(0.0, ge=-20, le=20)
+
+    cat_radius_m: float = Field(0.25, ge=0.1, le=0.6, description="Keep-out radius around the cat")
+    cat_height_m: float = Field(0.40, ge=0.1, le=1.0, description="Cat height for beam clearance")
+    dot_near_m: float = Field(0.35, ge=0.2, le=2.0, description="Closest the dot plays to the cat")
+    dot_far_m: float = Field(1.0, ge=0.3, le=3.0, description="Farthest the dot plays from the cat")
+
+    fake_cat: bool = Field(False, description="Testing: a simulated cat instead of the camera")
+
+    @property
+    def floor_z(self) -> float:
+        return -self.robot_height_m
+
+
+class PlayLog(BaseModel):
+    """What happened today, for the daily limit and cooldown."""
+
+    day: str = ""
+    games_today: int = 0
+    last_game_end: float = 0.0  # unix time
+
+
+class Store:
+    """Thread-safe holder for settings and play log, saved to disk on every change."""
+
+    def __init__(self, directory: Path | str = STATE_DIR):
+        self._dir = Path(directory)
+        self._lock = threading.Lock()
+        self.settings = self._load(self._dir / "settings.json", Settings)
+        self.play_log = self._load(self._dir / "play_log.json", PlayLog)
+
+    @staticmethod
+    def _load(path: Path, model: type[BaseModel]):  # type: ignore[no-untyped-def]
+        try:
+            return model.model_validate_json(path.read_text())
+        except FileNotFoundError:
+            return model()
+        except (ValidationError, json.JSONDecodeError, OSError) as e:
+            log.warning("Ignoring unreadable %s: %s", path, e)
+            return model()
+
+    def _save(self, name: str, obj: BaseModel) -> None:
+        try:
+            self._dir.mkdir(parents=True, exist_ok=True)
+            (self._dir / name).write_text(obj.model_dump_json(indent=2))
+        except OSError as e:
+            log.warning("Could not save %s: %s", name, e)
+
+    def update_settings(self, changes: dict) -> Settings:
+        """Apply a partial update; raises ValidationError on bad values."""
+        with self._lock:
+            merged = self.settings.model_dump() | changes
+            self.settings = Settings.model_validate(merged)
+            self._save("settings.json", self.settings)
+            return self.settings
+
+    def _rollover(self, today: str) -> None:
+        if self.play_log.day != today:
+            self.play_log = PlayLog(day=today, games_today=0, last_game_end=self.play_log.last_game_end)
+
+    def games_today(self, now: dt.datetime) -> int:
+        with self._lock:
+            self._rollover(now.date().isoformat())
+            return self.play_log.games_today
+
+    def record_game(self, now: dt.datetime) -> None:
+        with self._lock:
+            self._rollover(now.date().isoformat())
+            self.play_log.games_today += 1
+            self.play_log.last_game_end = now.timestamp()
+            self._save("play_log.json", self.play_log)
+
+
+def in_quiet_hours(now: dt.datetime, start: str, end: str) -> bool:
+    """True if ``now`` falls in [start, end), which may wrap past midnight."""
+    s = dt.time.fromisoformat(start)
+    e = dt.time.fromisoformat(end)
+    t = now.time()
+    if s == e:
+        return False
+    if s < e:
+        return s <= t < e
+    return t >= s or t < e

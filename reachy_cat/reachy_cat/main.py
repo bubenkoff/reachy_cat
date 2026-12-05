@@ -1,72 +1,147 @@
+"""Reachy Cat: plays with your cat using a laser mounted on Reachy Mini's head.
+
+Threads:
+- control loop (``ReachyCat.run``): the only code that moves the robot or switches the laser;
+- perception (``perception.Perception``): camera -> cat position, preview image;
+- settings web server (started by ``ReachyMiniApp``): phone UI + ``web.register_routes``.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import logging
+import os
 import threading
+import time
+
+import numpy as np
 from reachy_mini import ReachyMini, ReachyMiniApp
 from reachy_mini.utils import create_head_pose
-import numpy as np
-import time
-from pydantic import BaseModel
+
+from .config import Store
+from .game import Command, Game, State
+from .laser import Laser, VirtualLaser, open_laser
+from .perception import Perception
+from .web import register_routes
+
+log = logging.getLogger(__name__)
+
+LOOP_HZ = 50.0
+MAX_HEAD_SPEED_DPS = 150.0  # head angle slew limit (degrees per second)
+ANTENNA_PRESS_RAD = 0.6  # pushed this far from the commanded position (sustained) = a press
+ANTENNA_PRESS_S = 0.3
+ANTENNA_DEBOUNCE_S = 2.0
 
 
 class ReachyCat(ReachyMiniApp):
-    # Optional: URL to a custom configuration page for the app
-    # eg. "http://localhost:8042"
     custom_app_url: str | None = "http://0.0.0.0:8042"
-    # Optional: specify a media backend ("gstreamer", "gstreamer_no_video", "default", etc.)
-    # On the wireless, use gstreamer_no_video to optimise CPU usage if the app does not use video streaming
-    request_media_backend: str | None = None
+    # Default media (camera + audio). For development without a camera stream, e.g. a simulator
+    # whose video pipeline can't start, run with REACHY_CAT_MEDIA_BACKEND=no_media.
+    request_media_backend: str | None = os.environ.get("REACHY_CAT_MEDIA_BACKEND") or None
 
-    def run(self, reachy_mini: ReachyMini, stop_event: threading.Event):
-        t0 = time.time()
+    def run(self, reachy_mini: ReachyMini, stop_event: threading.Event) -> None:
+        logging.basicConfig(level=logging.INFO)
+        store = Store()
+        game = Game(store)
+        perception = Perception(reachy_mini, store)
+        laser_ref: dict[str, Laser] = {"laser": open_laser(store.settings.laser_port)}
+        laser_port_setting = store.settings.laser_port
 
-        antennas_enabled = True
-        sound_play_requested = False
+        if self.settings_app is not None:
+            register_routes(self.settings_app, store, game, perception, laser_ref, stop_event)
 
-        # You can ignore this part if you don't want to add settings to your app. If you set custom_app_url to None, you have to remove this part as well.
-        # === vvv ===
-        # The web server starts before run(), so the page in static/ can load
-        # before these routes exist. If it calls them on load, it should retry.
-        class AntennaState(BaseModel):
-            enabled: bool
+        try:
+            reachy_mini.wake_up()
+        except Exception as e:  # e.g. a slow simulator; the control loop takes over anyway
+            log.warning("wake_up did not finish: %s", e)
+        yaw = pitch = 0.0
+        last_cmd_antennas = (0.0, 0.0)
+        press_since: float | None = None
+        last_press = 0.0
+        perception.start()
+        log.info("Reachy Cat running; open %s", self.custom_app_url)
+        try:
+            period = 1.0 / LOOP_HZ
+            next_tick = time.monotonic()
+            while not stop_event.is_set():
+                now = time.monotonic()
+                s = store.settings
 
-        @self.settings_app.post("/antennas")
-        def update_antennas_state(state: AntennaState):
-            nonlocal antennas_enabled
-            antennas_enabled = state.enabled
-            return {"antennas_enabled": antennas_enabled}
+                if s.laser_port != laser_port_setting:  # re-open after a settings change
+                    laser_ref["laser"].close()
+                    laser_ref["laser"] = open_laser(s.laser_port)
+                    laser_port_setting = s.laser_port
 
-        @self.settings_app.post("/play_sound")
-        def request_sound_play():
-            nonlocal sound_play_requested
-            sound_play_requested = True
+                cmd: Command = game.tick(now, dt.datetime.now(), perception.latest_cat(), s)
 
-        # === ^^^ ===
+                # Slew-limit the head so motion stays smooth even when the target jumps.
+                max_step = MAX_HEAD_SPEED_DPS * period
+                yaw += float(np.clip(cmd.yaw_deg - yaw, -max_step, max_step))
+                pitch += float(np.clip(cmd.pitch_deg - pitch, -max_step, max_step))
+                head_settled = abs(cmd.yaw_deg - yaw) < 3 and abs(cmd.pitch_deg - pitch) < 3
+                reachy_mini.set_target(
+                    head=create_head_pose(yaw=yaw, pitch=pitch, degrees=True),
+                    antennas=np.array(cmd.antennas),
+                )
+                last_cmd_antennas = cmd.antennas
 
-        # Main control loop
-        while not stop_event.is_set():
-            t = time.time() - t0
+                # Laser: only when the game says so AND the head has actually arrived there.
+                laser_on = cmd.laser_on and head_settled
+                laser_ref["laser"].set(laser_on, s.laser_duty)
 
-            yaw_deg = 30.0 * np.sin(2.0 * np.pi * 0.2 * t)
-            head_pose = create_head_pose(yaw=yaw_deg, degrees=True)
+                perception.overlay.dot_xy = cmd.dot_xy
+                perception.overlay.laser_on = laser_on
+                st = game.status
+                perception.overlay.text = st.state + (f" / {st.mode}" if st.mode else "") + (" / LASER" if laser_on else "")
 
-            if antennas_enabled:
-                amp_deg = 25.0
-                a = amp_deg * np.sin(2.0 * np.pi * 0.5 * t)
-                antennas_deg = np.array([a, -a])
+                # Antennas as a button: push one to start/stop a game.
+                if int(now * 10) % 2 == 0:  # ~25 Hz is plenty
+                    press_since, last_press = self._check_antenna_press(
+                        reachy_mini, game, last_cmd_antennas, now, press_since, last_press
+                    )
+
+                next_tick += period
+                sleep = next_tick - time.monotonic()
+                if sleep > 0:
+                    time.sleep(sleep)
+                else:
+                    next_tick = time.monotonic()
+        finally:
+            laser_ref["laser"].close()
+            laser_ref["laser"] = VirtualLaser()
+            perception.stop()
+            try:
+                reachy_mini.goto_target(create_head_pose(), antennas=np.zeros(2), duration=1.0)
+            except Exception as e:
+                log.warning("Could not return to the neutral pose: %s", e)
+
+    @staticmethod
+    def _check_antenna_press(
+        mini: ReachyMini,
+        game: Game,
+        commanded: tuple[float, float],
+        now: float,
+        press_since: float | None,
+        last_press: float,
+    ) -> tuple[float | None, float]:
+        try:
+            _, antennas = mini.get_current_joint_positions()
+        except Exception:
+            return press_since, last_press
+        if antennas is None:
+            return press_since, last_press
+        pushed = max(abs(a - c) for a, c in zip(antennas, commanded)) > ANTENNA_PRESS_RAD
+        if not pushed:
+            return None, last_press
+        if press_since is None:
+            return now, last_press
+        if now - press_since >= ANTENNA_PRESS_S and now - last_press >= ANTENNA_DEBOUNCE_S:
+            if game.state == State.PLAYING:
+                game.request_stop()
             else:
-                antennas_deg = np.array([0.0, 0.0])
-
-            if sound_play_requested:
-                print("Playing sound...")
-                reachy_mini.media.play_sound("wake_up.wav")
-                sound_play_requested = False
-
-            antennas_rad = np.deg2rad(antennas_deg)
-
-            reachy_mini.set_target(
-                head=head_pose,
-                antennas=antennas_rad,
-            )
-
-            time.sleep(0.02)
+                game.request_start(now)
+            return None, now
+        return press_since, last_press
 
 
 if __name__ == "__main__":

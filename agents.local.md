@@ -41,6 +41,20 @@ Setup complete: YES (2026-12-05). HF CLI logged in as the user's account.
   the robot detects the cat with its camera, switches the laser on and plays with it.
 - Flavour: Python app (created 2026-12-05)
 - Plan: see `plan.md`. The user said to build against the simulator until the laser hardware arrives. Games start automatically (with guardrails), per the user, 2026-12-05.
+- Status 2026-12-06: app built and run against the simulator (headless sim, simulated cat). Modules in
+  `reachy_cat/reachy_cat/`: `game.py` (pure play logic, unit-tested), `perception.py` (camera → cat on
+  the floor, `FakeCat`, preview/map), `geometry.py`, `detector.py` (NanoDet, cat class), `laser.py`,
+  `config.py` (settings + play log in `~/.config/reachy_cat`), `web.py`, `main.py` (50 Hz loop).
+  Tests: `.venv/bin/python -m pytest -q tests` (set `REACHY_CAT_TEST_IMAGE` to a cat photo for the
+  detector test). Firmware: `firmware/atoms3_laser/` (MicroPython).
+- Running on this Mac: `.venv/bin/python -m reachy_mini.daemon.app.main --sim --headless`, then
+  `REACHY_CAT_MEDIA_BACKEND=no_media .venv/bin/python -m reachy_cat.main`; page at
+  http://localhost:8042; turn on "simulated cat" there. The GUI sim (mjpython) can't start its
+  WebRTC media pipeline here ("no codec"), so the app gets no camera frames in the sim and shows
+  a top-down map instead. The real camera path is untested until it runs on the robot.
+- Play-area facts that shaped the game: head 0.20 m above the floor with a 10° minimum tilt
+  reaches only about 1.13 m; the dot stays within a 25° cone of the cat's bearing (40° lure cone)
+  so the cat stays in the camera picture, and at least 0.5 m from the robot.
 - Publishing is automatic: `.github/workflows/sync-hf-space.yml` mirrors `reachy_cat/` to the Space on push (needs the `HF_TOKEN` repo secret, which the user sets). Manual fallback: `git subtree push --prefix reachy_cat hf main`.
 
 ## Laser hardware

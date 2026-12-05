@@ -3,24 +3,72 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>Reachy Mini example app template</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reachy Cat</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="stylesheet" href="/static/style.css">
 </head>
 
 <body>
-    <h1>Reachy Mini – Control Panel</h1>
+    <header>
+        <h1>🐱 Reachy Cat</h1>
+        <span id="state" class="chip">connecting…</span>
+    </header>
 
-    <div id="controls">
-        <label style="display:flex; align-items:center; gap:8px;">
-            <input type="checkbox" id="antenna-checkbox" checked>
-            Antennas
-        </label>
+    <main>
+        <section class="card preview">
+            <img id="preview" src="/api/stream.mjpg" alt="Live view from the robot">
+            <div id="badges">
+                <span id="cat-badge" class="badge">no cat</span>
+                <span id="laser-badge" class="badge">laser off</span>
+            </div>
+        </section>
 
-        <button id="sound-btn">Play Sound</button>
-    </div>
+        <section class="card actions">
+            <button id="start" class="primary">▶ Play now</button>
+            <button id="stop" class="danger">■ Stop</button>
+            <p id="game-info" class="muted"></p>
+        </section>
 
-    <div id="status">Antennas status: running</div>
+        <section class="card">
+            <label class="toggle">
+                <input type="checkbox" id="auto_mode">
+                <span>Start games automatically when the cat shows up</span>
+            </label>
+            <p id="auto-info" class="muted"></p>
+            <p class="stats"><strong id="games-today">0</strong> games today</p>
+        </section>
+
+        <details class="card">
+            <summary>Game settings</summary>
+            <div class="grid">
+                <label>Game length (min)<input type="number" id="game_minutes" step="0.5" min="0.5" max="15"></label>
+                <label>Rest between games (min)<input type="number" id="cooldown_minutes" step="5" min="0"></label>
+                <label>Games per day<input type="number" id="max_games_per_day" step="1" min="0" max="50"></label>
+                <label>Quiet from<input type="time" id="quiet_start"></label>
+                <label>Quiet until<input type="time" id="quiet_end"></label>
+            </div>
+        </details>
+
+        <details class="card">
+            <summary>Robot &amp; laser setup</summary>
+            <div class="grid">
+                <label>Head height above floor (m)<input type="number" id="robot_height_m" step="0.05" min="0.05" max="2"></label>
+                <label>Max dot distance (m)<input type="number" id="max_range_m" step="0.1" min="0.3" max="5"></label>
+                <label>Laser brightness (max 20%)<input type="number" id="laser_duty" step="0.01" min="0.01" max="0.2"></label>
+                <label>Laser port<input type="text" id="laser_port" placeholder="auto"></label>
+                <label>Laser aim left/right (°)<input type="number" id="laser_yaw_offset_deg" step="0.5" min="-20" max="20"></label>
+                <label>Laser aim up/down (°)<input type="number" id="laser_pitch_offset_deg" step="0.5" min="-20" max="20"></label>
+            </div>
+            <label class="toggle">
+                <input type="checkbox" id="fake_cat">
+                <span>Testing: use a simulated cat</span>
+            </label>
+            <p id="hw-info" class="muted"></p>
+        </details>
+
+        <p id="error" class="error" hidden></p>
+    </main>
+
     <script src="/static/main.js"></script>
 </body>
 

@@ -6,13 +6,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "reachy_cat"
 version = "0.1.0"
-description = "Add your description here"
+description = "Reachy Mini plays with your cat: finds it with the camera and moves a head-mounted laser dot like prey"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "reachy-mini"
+    "reachy-mini[opencv]",
+    "pyserial",
 ]
-keywords = ["reachy-mini-app"]
+keywords = ["reachy-mini-app", "cat", "laser", "pet"]
 
 [project.entry-points."reachy_mini_apps"]
 reachy_cat = "reachy_cat.main:ReachyCat"
