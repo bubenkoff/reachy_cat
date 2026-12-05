@@ -1,7 +1,7 @@
 # Reachy Mini Local Configuration
 
 ## Setup Status
-Setup complete: YES, except `hf auth login` (the user must run it) and creating the app.
+Setup complete: YES (2026-12-05). HF CLI logged in as the user's account.
 - Mac venv: `~/projects/reachy_cat/.venv` (Python 3.12.16, uv), with `reachy-mini[opencv]==1.15.1`,
   matching the robot. This is an **Intel Mac**: reachy-mini 1.15.1 pins onnxruntime==1.27.0,
   which has no macOS x86_64 wheel, so install with an override:
@@ -14,20 +14,30 @@ Setup complete: YES, except `hf auth login` (the user must run it) and creating 
   spaceship_game, reachy_mini_radio, reachy_mini_simon, hand_tracker_v2). Re-clone with the list
   in `resources/reachy_mini/skills/setup-environment.md`.
 - Git: project repo https://github.com/bubenkoff/reachy_cat (private, created 2026-12-05).
-- Publishing (user's choice): **private** HF Space (`--publish --private`).
+- Publishing (user's choice): **private** HF Space https://huggingface.co/spaces/bubenkoff/reachy_cat
+  (created by `reachy-mini-app-assistant create reachy_cat . --publish --private`).
+- Repo layout: ONE git repo (GitHub). The app package lives in `reachy_cat/` (HF Space content);
+  plan.md, wiring.md and agents.local.md sit at the root. The assistant's nested `reachy_cat/.git`
+  was removed (its only commit was already on HF). Git push to HF over HTTPS has no stored
+  credential, so publish the app folder with the HF API:
+  `.venv/bin/hf upload bubenkoff/reachy_cat reachy_cat . --repo-type space --exclude "__pycache__/*" "build/*" "*.egg-info/*"`
+  Validate with `.venv/bin/reachy-mini-app-assistant check reachy_cat`.
+- Simulator: `.venv` has the `[mujoco]` extra. Motion works headless
+  (`.venv/bin/python -m reachy_mini.daemon.app.main --sim --headless --scene minimal`), but the
+  virtual camera is rendered **only with the GUI**: `.venv/bin/mjpython -m reachy_mini.daemon.app.main --sim`.
+  The SDK connects to it with `connection_mode="localhost_only"` (the real robot is reached with "network").
 
 ## User Environment
 - Robot type: Wireless (reached at `ssh pollen@reachy-mini.local`)
 - OS: macOS (Darwin 24.6, x86_64), shell zsh
 - Python env tool: uv 0.13.10 (system Python is 3.15; the venv uses 3.12, the same as the robot)
 - Resources path: ~/projects/reachy_cat/resources/ (user's choice, gitignored)
-- Reference clone used so far: a throwaway copy in the session scratchpad, not permanent
 
 ## App
 - Idea: "reachy_cat", play with the user's cat. A laser pointer is mounted on the head;
   the robot detects the cat with its camera, switches the laser on and plays with it.
-- Flavour: Python (proposed, waiting on the user's confirmation in plan.md)
-- Plan: see `plan.md` (waiting for the user's answers)
+- Flavour: Python app (created 2026-12-05)
+- Plan: see `plan.md`. The user said to build against the simulator until the laser hardware arrives.
 
 ## Laser hardware
 - Ordered by the user on 2026-12-05 (Saturday), presumably from TinyTronics: M5Stack AtomS3 Lite

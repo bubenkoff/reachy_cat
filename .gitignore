@@ -11,3 +11,7 @@ resources/
 
 # Claude Code: one person's machine, may collect secrets
 .claude/settings.local.json
+
+# Python packaging artifacts (the app's own .gitignore also covers these)
+build/
+*.egg-info/
