@@ -25,6 +25,25 @@ creeping, wiggling, hiding, and escaping when the cat pounces.
   wiring are in the project repository (`firmware/atoms3_laser`). Without a laser the app runs
   with a virtual one, so you can try it first.
 
+## Putting the laser on and aiming it
+
+The laser goes flat on the **side of the head at eye height**, lens forward, its front end
+13.5 mm behind the front face. The project repository's `mounting.md` has the exact spot,
+drawings, and why it goes there. Then, on the phone page (card *Laser aim*):
+
+1. **Mounting helper**: the robot blinks the laser at the floor and tells you, in millimetres,
+   which way to nudge the laser ("turn the front end 1.7 mm toward the robot's right"), until it
+   says *good*. Then fix it for good.
+2. **Calibrate** (about 30 s): the robot looks at 9 spots on the floor and finds the dot in the
+   camera picture at each one, by switching the laser off and on and comparing the pictures. From
+   that it works out exactly where the beam goes, so the dot lands within about 1 cm of where the
+   game aims it. It pauses whenever the cat or a person is in view.
+3. **Test aim** (optional): tap the floor in the live picture, and the dot goes there.
+
+During games it keeps checking: each time the laser comes on it compares where it aimed with where
+the camera sees the dot. If the laser has been knocked, it recalibrates by itself when the room is
+clear (can be switched off). Calibrate again after changing the robot's height (table vs floor).
+
 ## How it plays
 
 - Games start by themselves when the cat shows up, or from **Play now** on the phone page, or by
@@ -48,5 +67,7 @@ creeping, wiggling, hiding, and escaping when the cat pounces.
 ## Settings page
 
 Open the app's page from the Reachy Mini dashboard (port 8042). It shows the live camera with the
-cat and the dot drawn on it, game status, and all settings: game length, rest time, games per
-day, quiet hours, head height above the floor, laser brightness and laser aim correction.
+cat and the dot drawn on it, game status, laser setup (mounting helper, calibration, test aim),
+and all settings: game length, rest time, games per day, quiet hours, head height above the floor
+(0.177 m when the robot stands on the floor), which side the laser is on, laser brightness, and a
+small manual nudge for the dot.

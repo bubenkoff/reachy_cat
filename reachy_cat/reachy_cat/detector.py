@@ -2,7 +2,7 @@
 
 Model: https://huggingface.co/opencv/object_detection_nanodet (Apache-2.0), pinned to a
 revision. Pre/post-processing follows the zoo's reference implementation (Apache-2.0),
-reduced to the single "cat" class. Small (3.8 MB) and fast enough for the robot's CM4.
+reduced to the classes we need (cat; person for laser safety). Small (3.8 MB) and fast enough for the robot's CM4.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ MODEL_REPO = "opencv/object_detection_nanodet"
 MODEL_FILE = "object_detection_nanodet_2022nov.onnx"
 MODEL_REVISION = "5bfd47077350a726ad440dd7bd1e1e35e8ebcfb2"
 
+COCO_PERSON = 0
 COCO_CAT = 15
 INPUT_SIZE = 416
 STRIDES = (8, 16, 32, 64)
@@ -27,13 +28,14 @@ STD = np.array([57.375, 57.12, 58.395], dtype=np.float32)
 
 @dataclass(frozen=True)
 class Detection:
-    """A detected cat, in pixel coordinates of the original image."""
+    """A detected object (a cat unless ``label`` says otherwise), in pixels of the original image."""
 
     x1: float
     y1: float
     x2: float
     y2: float
     score: float
+    label: int = COCO_CAT
 
     @property
     def bottom_center(self) -> tuple[float, float]:
@@ -68,8 +70,8 @@ class CatDetector:
             self._anchors.append(centers)
         self._project = np.arange(REG_MAX + 1, dtype=np.float32)
 
-    def detect(self, bgr: npt.NDArray[np.uint8]) -> list[Detection]:
-        """Return cat detections, best first."""
+    def detect(self, bgr: npt.NDArray[np.uint8], classes: tuple[int, ...] = (COCO_CAT,)) -> list[Detection]:
+        """Return detections of the given COCO classes (default: cats), best first."""
         h, w = bgr.shape[:2]
         scale = INPUT_SIZE / max(h, w)
         nh, nw = int(round(h * scale)), int(round(w * scale))
@@ -82,11 +84,17 @@ class CatDetector:
         self.net.setInput(blob)
         outs = self.net.forward(self._out_names)
 
+        result: list[Detection] = []
+        for cls in classes:
+            result += self._decode(outs, cls, scale, top, left, w, h)
+        return sorted(result, key=lambda d: d.score, reverse=True)
+
+    def _decode(self, outs, cls: int, scale: float, top: int, left: int, w: int, h: int) -> list[Detection]:  # type: ignore[no-untyped-def]
         boxes, scores = [], []
         for stride, cls_out, box_out, anchors in zip(STRIDES, outs[::2], outs[1::2], self._anchors):
             cls_out = cls_out.reshape(-1, cls_out.shape[-1])
             box_out = box_out.reshape(-1, 4 * (REG_MAX + 1))
-            cat_scores = cls_out[:, COCO_CAT]
+            cat_scores = cls_out[:, cls]
             keep = cat_scores > self.score_threshold
             if not np.any(keep):
                 continue
@@ -115,6 +123,7 @@ class CatDetector:
                     x2=float(np.clip((x2 - left) / scale, 0, w)),
                     y2=float(np.clip((y2 - top) / scale, 0, h)),
                     score=float(all_scores[i]),
+                    label=cls,
                 )
             )
-        return sorted(result, key=lambda d: d.score, reverse=True)
+        return result

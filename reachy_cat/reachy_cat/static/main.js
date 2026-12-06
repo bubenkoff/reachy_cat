@@ -3,8 +3,8 @@
 const $ = (id) => document.getElementById(id);
 const NUMBER_FIELDS = ["game_minutes", "cooldown_minutes", "max_games_per_day", "robot_height_m",
     "max_range_m", "laser_duty", "laser_yaw_offset_deg", "laser_pitch_offset_deg"];
-const TEXT_FIELDS = ["quiet_start", "quiet_end", "laser_port"];
-const BOOL_FIELDS = ["auto_mode", "fake_cat"];
+const TEXT_FIELDS = ["quiet_start", "quiet_end", "laser_port", "laser_mount"];
+const BOOL_FIELDS = ["auto_mode", "fake_cat", "auto_recalibrate"];
 let editing = null; // field the user is typing in: don't overwrite it from polling
 
 function showError(msg) {
@@ -47,13 +47,46 @@ function render(st) {
     $("auto-info").textContent = st.settings.auto_mode
         ? (st.auto_start === "ready" ? "Ready: the next game starts when the cat appears." : `Not now: ${st.auto_start}.`)
         : "Automatic games are off.";
-    $("hw-info").textContent = `Laser: ${st.laser}. Camera: ${st.camera_ok ? "ok" : "no picture"}. ` +
+    renderAim(st);
+    $("hw-info").textContent = `Laser: ${st.laser}. Camera: ${st.camera_ok ? "ok" : st.simulated_camera ? "simulated" : "no picture"}. ` +
         `Perception: ${st.fps} Hz.` + (st.detector_error ? ` ${st.detector_error}` : "");
 
     for (const f of [...NUMBER_FIELDS, ...TEXT_FIELDS]) {
         if (f !== editing) $(f).value = st.settings[f];
     }
     for (const f of BOOL_FIELDS) $(f).checked = st.settings[f];
+}
+
+function renderAim(st) {
+    const c = st.calibration, chk = st.aim_check;
+    let info;
+    if (!c) info = "Not calibrated yet: the dot may land a few cm off. Mount the laser, then run steps 1 and 2.";
+    else {
+        info = `Calibrated ${c.when.replace("T", " ").slice(0, 16)}: the dot lands within about ${Math.max(c.rms_cm, 0.5).toFixed(1)} cm.`;
+        if (!c.current) info += " Settings changed since (side or head height): calibrate again.";
+    }
+    if (chk && chk.samples) info += ` Live check during games: ${chk.median_cm} cm (${chk.samples} checks)` +
+        (chk.drifted ? ". The aim has drifted: recalibrating when the room is clear." : ".");
+    $("cal-info").textContent = info;
+
+    const p = st.procedure;
+    const active = !!(p && p.active);
+    $("proc").hidden = !p || (!active && !p.message);
+    $("mount-btn").disabled = $("cal-btn").disabled = active;
+    if (p) {
+        $("proc-msg").textContent = p.message || "";
+        $("proc-msg").className = p.error ? "error" : "";
+        $("proc-bar").hidden = !(p.name === "calibrate" && active);
+        $("proc-fill").style.width = `${Math.round(100 * (p.progress || 0))}%`;
+        $("proc-stop").hidden = !active;
+        const r = p.result || {};
+        const v = $("mount-verdict");
+        v.hidden = !(p.name === "mount" && active && r.hint);
+        if (!v.hidden) {
+            v.className = "verdict " + (r.verdict || "");
+            v.textContent = r.seen ? `${r.error_deg}° off — ${r.hint}` : r.hint;
+        }
+    }
 }
 
 async function poll() {
@@ -86,6 +119,15 @@ for (const f of TEXT_FIELDS) {
 for (const f of BOOL_FIELDS) {
     $(f).addEventListener("change", () => save(f, $(f).checked));
 }
+const post = (path, body) => api(path, body || {}).then(poll).catch((e) => showError(e.message));
+$("mount-btn").addEventListener("click", () => post("/api/laser/mount"));
+$("cal-btn").addEventListener("click", () => post("/api/laser/calibrate"));
+$("proc-stop").addEventListener("click", () => post("/api/laser/stop"));
+$("preview").addEventListener("click", (ev) => {
+    if (!$("tap-aim").checked) return;
+    const r = ev.target.getBoundingClientRect();
+    post("/api/laser/aim", { x: (ev.clientX - r.left) / r.width, y: (ev.clientY - r.top) / r.height });
+});
 $("start").addEventListener("click", () => api("/api/game/start", {}).then(poll).catch((e) => showError(e.message)));
 $("stop").addEventListener("click", () => api("/api/game/stop", {}).then(poll).catch((e) => showError(e.message)));
 

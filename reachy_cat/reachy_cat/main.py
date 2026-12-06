@@ -2,7 +2,8 @@
 
 Threads:
 - control loop (``ReachyCat.run``): the only code that moves the robot or switches the laser;
-- perception (``perception.Perception``): camera -> cat position, preview image;
+  it runs either the game or a laser setup procedure (mounting help, calibration, aim test);
+- perception (``perception.Perception``): camera -> cat position, people in view, preview image;
 - settings web server (started by ``ReachyMiniApp``): phone UI + ``web.register_routes``.
 """
 
@@ -18,8 +19,9 @@ import numpy as np
 from reachy_mini import ReachyMini, ReachyMiniApp
 from reachy_mini.utils import create_head_pose
 
-from .config import Store
-from .game import Command, Game, State
+from .calibration import AimMonitor, ProcedureRunner, rotation_gap_deg
+from .config import Store, in_quiet_hours
+from .game import Game, State
 from .laser import Laser, VirtualLaser, open_laser
 from .perception import Perception
 from .web import register_routes
@@ -28,9 +30,13 @@ log = logging.getLogger(__name__)
 
 LOOP_HZ = 50.0
 MAX_HEAD_SPEED_DPS = 150.0  # head angle slew limit (degrees per second)
+SETTLED_DEG = 3.0
+ARRIVED_DEG = 1.0  # measured head within this of the commanded pose = it has physically arrived
+SETTLE_HOLD_S = 0.6  # the laser comes (back) on only after the head has been still this long (>= picture delay + a frame)
 ANTENNA_PRESS_RAD = 0.6  # pushed this far from the commanded position (sustained) = a press
 ANTENNA_PRESS_S = 0.3
 ANTENNA_DEBOUNCE_S = 2.0
+AUTO_RECAL_QUIET_S = 60.0  # automatic recalibration only when no cat/person was seen this long
 
 
 class ReachyCat(ReachyMiniApp):
@@ -44,17 +50,21 @@ class ReachyCat(ReachyMiniApp):
         store = Store()
         game = Game(store)
         perception = Perception(reachy_mini, store)
+        runner = ProcedureRunner(perception, store)
+        monitor = AimMonitor(perception)
         laser_ref: dict[str, Laser] = {"laser": open_laser(store.settings.laser_port)}
         laser_port_setting = store.settings.laser_port
 
         if self.settings_app is not None:
-            register_routes(self.settings_app, store, game, perception, laser_ref, stop_event)
+            register_routes(self.settings_app, store, game, perception, runner, monitor, laser_ref, stop_event)
 
         try:
             reachy_mini.wake_up()
         except Exception as e:  # e.g. a slow simulator; the control loop takes over anyway
             log.warning("wake_up did not finish: %s", e)
         yaw = pitch = 0.0
+        settled_since: float | None = None
+        laser_was_on = False
         last_cmd_antennas = (0.0, 0.0)
         press_since: float | None = None
         last_press = 0.0
@@ -72,30 +82,66 @@ class ReachyCat(ReachyMiniApp):
                     laser_ref["laser"] = open_laser(s.laser_port)
                     laser_port_setting = s.laser_port
 
-                cmd: Command = game.tick(now, dt.datetime.now(), perception.latest_cat(), s)
+                step = runner.tick(now)
+                if step is not None:  # a laser setup procedure has the head
+                    target_yaw, target_pitch = step.yaw_deg, step.pitch_deg
+                    antennas, dot_xy, want_laser = (0.0, 0.0), None, step.laser_on
+                    proc = runner.status() or {}
+                    text = {"mount": "mounting helper", "calibrate": "calibrating", "aim": "aim test"}.get(proc.get("name", ""), "")
+                else:
+                    cmd = game.tick(now, dt.datetime.now(), perception.latest_cat(), s)
+                    target_yaw, target_pitch = cmd.yaw_deg, cmd.pitch_deg
+                    antennas, dot_xy, want_laser = cmd.antennas, cmd.dot_xy, cmd.laser_on
+                    st = game.status
+                    text = st.state + (f" / {st.mode}" if st.mode else "")
 
                 # Slew-limit the head so motion stays smooth even when the target jumps.
                 max_step = MAX_HEAD_SPEED_DPS * period
-                yaw += float(np.clip(cmd.yaw_deg - yaw, -max_step, max_step))
-                pitch += float(np.clip(cmd.pitch_deg - pitch, -max_step, max_step))
-                head_settled = abs(cmd.yaw_deg - yaw) < 3 and abs(cmd.pitch_deg - pitch) < 3
-                reachy_mini.set_target(
-                    head=create_head_pose(yaw=yaw, pitch=pitch, degrees=True),
-                    antennas=np.array(cmd.antennas),
-                )
-                last_cmd_antennas = cmd.antennas
+                yaw += float(np.clip(target_yaw - yaw, -max_step, max_step))
+                pitch += float(np.clip(target_pitch - pitch, -max_step, max_step))
+                head_cmd = create_head_pose(yaw=yaw, pitch=pitch, degrees=True)
+                settled = abs(target_yaw - yaw) < SETTLED_DEG and abs(target_pitch - pitch) < SETTLED_DEG
+                if settled and step is None and not laser_was_on:
+                    # Before switching the laser on, wait for the real head (not just the command) to get there.
+                    measured = perception.head_pose()
+                    settled = measured is not None and rotation_gap_deg(measured, head_cmd) < ARRIVED_DEG
+                settled_since = (settled_since or now) if settled else None
+                reachy_mini.set_target(head=head_cmd, antennas=np.array(antennas))
+                last_cmd_antennas = antennas
 
-                # Laser: only when the game says so AND the head has actually arrived there.
-                laser_on = cmd.laser_on and head_settled
+                if step is not None:
+                    laser_on = want_laser  # the procedure waits for the head itself
+                else:
+                    # Game: only once the head has arrived and (when switching on) held still a moment,
+                    # which also gives the live aim check a laser-off picture to compare with.
+                    held = settled_since is not None and (laser_was_on or now - settled_since >= SETTLE_HOLD_S)
+                    laser_on = want_laser and held
+                    monitor.update(now, laser_on, dot_xy, s.floor_z, settled_since)
                 laser_ref["laser"].set(laser_on, s.laser_duty)
+                laser_was_on = laser_on
 
-                perception.overlay.dot_xy = cmd.dot_xy
+                perception.overlay.dot_xy = dot_xy
                 perception.overlay.laser_on = laser_on
-                st = game.status
-                perception.overlay.text = st.state + (f" / {st.mode}" if st.mode else "") + (" / LASER" if laser_on else "")
+                perception.overlay.guide = runner.guide()
+                perception.overlay.text = text + (" / LASER" if laser_on else "")
+
+                if runner.finished_ok == "calibrate":
+                    runner.finished_ok = None
+                    monitor.reset()
+                if (
+                    s.auto_recalibrate
+                    and monitor.drifted
+                    and not runner.active
+                    and game.state == State.WATCHING
+                    and not perception.seen_recently(AUTO_RECAL_QUIET_S)
+                    and not in_quiet_hours(dt.datetime.now(), s.quiet_start, s.quiet_end)
+                ):
+                    log.info("Live aim check: median error %s cm; recalibrating", monitor.status()["median_cm"])
+                    monitor.reset()
+                    runner.request("calibrate")
 
                 # Antennas as a button: push one to start/stop a game.
-                if int(now * 10) % 2 == 0:  # ~25 Hz is plenty
+                if step is None and int(now * 10) % 2 == 0:
                     press_since, last_press = self._check_antenna_press(
                         reachy_mini, game, last_cmd_antennas, now, press_since, last_press
                     )

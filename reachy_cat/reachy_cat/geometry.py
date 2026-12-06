@@ -74,6 +74,17 @@ def world_to_pixel(point_xyz: npt.ArrayLike, cam: CameraModel, T_world_head: Mat
     return int(round(u)), int(round(v))
 
 
+def project_point(point_xyz: npt.ArrayLike, cam: CameraModel, T_world_head: Matrix) -> tuple[float, float] | None:
+    """Sub-pixel projection of a world point; None if behind the camera (may be off-image)."""
+    T_cam_world = np.linalg.inv(camera_pose(T_world_head))
+    p = T_cam_world @ np.append(np.asarray(point_xyz, dtype=np.float64), 1.0)
+    if p[2] <= 1e-3:
+        return None
+    pts, _ = cv2.projectPoints(p[:3].reshape(1, 1, 3), np.zeros(3), np.zeros(3), cam.K, cam.D)
+    u, v = pts.reshape(2)
+    return float(u), float(v)
+
+
 def floor_to_head_angles(
     floor_xy: npt.ArrayLike,
     floor_z: float,
@@ -117,19 +128,21 @@ def beam_is_safe(
     cat_radius_m: float,
     cat_height_m: float,
     min_dot_distance_m: float,
+    beam_origin: npt.ArrayLike | None = None,
 ) -> bool:
     """True if a laser beam from the robot to ``target_xy`` stays clear of the cat.
 
     The cat is modeled as a vertical cylinder standing on the floor at ``cat_xy``.
     The beam is unsafe if the dot lands too close to the cat, or if the beam passes
     through the cylinder on its way down (e.g. a dot *behind* the cat, which would
-    send the beam over the cat's head and eyes).
+    send the beam over the cat's head and eyes). ``beam_origin`` is where the beam leaves the
+    head (world frame); by default the head center.
     """
     target = np.asarray(target_xy, dtype=np.float64)
     cat = np.asarray(cat_xy, dtype=np.float64)
     if np.linalg.norm(target - cat) < min_dot_distance_m:
         return False
-    origin = np.array([0.0, 0.0, 0.0])
+    origin = np.zeros(3) if beam_origin is None else np.asarray(beam_origin, dtype=np.float64)
     end = np.array([target[0], target[1], floor_z])
     for s in np.linspace(0.0, 1.0, 64):
         p = origin + s * (end - origin)

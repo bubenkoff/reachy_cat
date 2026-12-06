@@ -16,8 +16,8 @@ Parts:
                     ROBOT HEAD (moves)                       ROBOT BASE (fixed)
    ┌──────────────────────────────────────────┐
    │   camera ◉                               │
-   │   laser ═══►  (taped next to the camera, │
-   │               pointing the same way)     │
+   │   laser ═══►  (flat on the side of the   │
+   │   head, same way; see mounting.md)       │
    └──────────┬───────────────────────────────┘
               │ 2 thin wires
               │ (loose loop: slack for head tilt and body turn)
@@ -115,7 +115,7 @@ everything, and the laser module replaces the cat pointer.
                                      │ Grove port (5V, GND, 2 signal pins)
                                      │ Grove cable (plug-in, 4 thin wires, slack loop)
                                      ▼
-                                [M5Stack Laser TX Unit] on the head, next to the camera
+                                [M5Stack Laser TX Unit] flat on the side of the head (mounting.md)
                                  (32×24×8 mm, 4.9 g, 650 nm, adjustable focus, LEGO holes)
 ```
 

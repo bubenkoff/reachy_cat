@@ -98,9 +98,10 @@ def test_laser_rules_during_play(store):
             on_ticks += 1
             assert cmd.state == State.PLAYING
             assert cmd.mode != Mode.HIDE
-            assert cmd.pitch_deg >= s.min_pitch_deg
-            assert geometry.beam_is_safe(cmd.dot_xy, cat_xy, s.floor_z, s.cat_radius_m, s.cat_height_m, s.dot_near_m * 0.8)
-            assert abs(cmd.yaw_deg) <= s.max_yaw_deg + 1e-6
+            assert np.degrees(np.arctan2(-s.floor_z, np.hypot(*cmd.dot_xy))) >= s.min_pitch_deg  # beam points down
+            assert geometry.beam_is_safe(cmd.dot_xy, cat_xy, s.floor_z, s.cat_radius_m, s.cat_height_m, s.dot_near_m * 0.8,
+                                         beam_origin=game._beam_origin(cmd.dot_xy, s))
+            assert abs(np.degrees(np.arctan2(cmd.dot_xy[1], cmd.dot_xy[0]))) <= s.max_yaw_deg + 1e-6  # dot direction
         t += 0.02
     assert on_ticks > 1000  # it actually played
 
@@ -157,7 +158,8 @@ def test_play_with_simulated_cat(store, seed):
             if cmd.laser_on:
                 laser += 1
                 assert _bearing_gap_deg(cmd.dot_xy, cat.xy) <= LURE_CONE_DEG + 1e-6
-                assert geometry.beam_is_safe(cmd.dot_xy, cat.xy, s.floor_z, s.cat_radius_m, s.cat_height_m, s.dot_near_m * 0.8)
+                assert geometry.beam_is_safe(cmd.dot_xy, cat.xy, s.floor_z, s.cat_radius_m, s.cat_height_m, s.dot_near_m * 0.8,
+                                             beam_origin=game._beam_origin(cmd.dot_xy, s))
                 assert np.hypot(*cmd.dot_xy) >= MIN_DOT_RANGE_M - 0.05  # (wiggle moves it 3 cm)
         cat.step(t, 0.02, cmd.dot_xy, cmd.laser_on)
         t += 0.02

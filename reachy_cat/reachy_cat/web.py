@@ -8,16 +8,22 @@ import time
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from .config import MAX_LASER_DUTY, Settings, Store
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
+    from .calibration import AimMonitor, ProcedureRunner
     from .game import Game
     from .laser import Laser
     from .perception import Perception
+
+
+class Tap(BaseModel):
+    x: float = Field(ge=0, le=1)  # position on the live picture, 0..1 from the left
+    y: float = Field(ge=0, le=1)  # 0..1 from the top
 
 
 def register_routes(
@@ -25,11 +31,25 @@ def register_routes(
     store: Store,
     game: "Game",
     perception: "Perception",
+    runner: "ProcedureRunner",
+    monitor: "AimMonitor",
     laser_ref: dict[str, "Laser"],
     stop_event: threading.Event,
 ) -> None:
     from fastapi import HTTPException
     from fastapi.responses import StreamingResponse
+
+    def calibration_status() -> dict[str, Any] | None:
+        c = store.calibration
+        if c is None:
+            return None
+        return {
+            "when": c.when,
+            "rms_cm": c.rms_cm,
+            "spots": c.spots,
+            "laser_mount": c.laser_mount,
+            "current": store.calibration_is_current(),
+        }
 
     @app.get("/api/status")
     def status() -> dict[str, Any]:
@@ -38,8 +58,12 @@ def register_routes(
             **asdict(game.status),
             "laser": laser.name,
             "camera_ok": perception.camera_ok,
+            "simulated_camera": perception.simulated_camera,
             "fps": round(perception.fps, 1),
             "detector_error": perception.detector_error,
+            "procedure": runner.status(),
+            "calibration": calibration_status(),
+            "aim_check": monitor.status(),
             "settings": store.settings.model_dump(),
             "limits": {"max_laser_duty": MAX_LASER_DUTY},
         }
@@ -57,6 +81,8 @@ def register_routes(
 
     @app.post("/api/game/start")
     def start() -> dict[str, str]:
+        if runner.active:
+            raise HTTPException(status_code=409, detail="Laser setup is running; stop it first.")
         game.request_start(time.monotonic())
         return {"ok": "start requested"}
 
@@ -64,6 +90,39 @@ def register_routes(
     def stop() -> dict[str, str]:
         game.request_stop()
         return {"ok": "stop requested"}
+
+    def need_picture() -> None:
+        if perception.latest_frame() is None:
+            raise HTTPException(status_code=409, detail="No camera picture: laser setup needs the camera.")
+
+    @app.post("/api/laser/mount")
+    def mount() -> dict[str, str]:
+        need_picture()
+        game.request_stop()
+        runner.request("mount")
+        return {"ok": "mounting helper started"}
+
+    @app.post("/api/laser/calibrate")
+    def calibrate() -> dict[str, str]:
+        need_picture()
+        game.request_stop()
+        runner.request("calibrate")
+        return {"ok": "calibration started"}
+
+    @app.post("/api/laser/aim")
+    def aim(tap: Tap) -> dict[str, Any]:
+        need_picture()
+        target = perception.tap_to_floor(tap.x, tap.y)
+        if target is None:
+            raise HTTPException(status_code=422, detail="That's not on the floor: tap the floor in the picture.")
+        game.request_stop()
+        runner.request("aim", target_xy=target)
+        return {"ok": "aiming", "target_m": [round(float(v), 3) for v in target]}
+
+    @app.post("/api/laser/stop")
+    def laser_stop() -> dict[str, str]:
+        runner.stop()
+        return {"ok": "stopped"}
 
     @app.get("/api/stream.mjpg")
     async def stream() -> StreamingResponse:

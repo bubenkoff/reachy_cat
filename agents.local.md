@@ -52,9 +52,19 @@ Setup complete: YES (2026-12-05). HF CLI logged in as the user's account.
   http://localhost:8042; turn on "simulated cat" there. The GUI sim (mjpython) can't start its
   WebRTC media pipeline here ("no codec"), so the app gets no camera frames in the sim and shows
   a top-down map instead. The real camera path is untested until it runs on the robot.
-- Play-area facts that shaped the game: head 0.20 m above the floor with a 10° minimum tilt
-  reaches only about 1.13 m; the dot stays within a 25° cone of the cat's bearing (40° lure cone)
+- Play-area facts that shaped the game: head 0.177 m above the floor (on the floor) with a
+  10° minimum tilt reaches only about 1.0 m; the dot stays within a 25° cone of the cat's bearing (40° lure cone)
   so the cat stays in the camera picture, and at least 0.5 m from the robot.
+- Laser aim (2026-12-06; the user asked for easy calibration, help placing the laser, and the exact
+  spot computed from the robot's dimensions): `aiming.py` (laser = a line in the head frame; aim
+  at a floor point), `dot.py` (find the dot by laser off/on picture difference), `calibration.py`
+  (procedures driven by the control loop: `MountHelper`, `Calibrate` (9 spots, line fit), `AimTest`;
+  plus `AimMonitor`, the live check during games), `simcam.py` (simulated camera with a deliberately
+  crooked laser, used when "simulated cat" is on and there's no camera). The planned mount and
+  why: `mounting.md` (side face at eye height; numbers from the SDK's head meshes; head
+  0.177 m above the floor). Calibration is stored in `~/.config/reachy_cat/calibration.json`.
+- Game laser switch-on waits for the *measured* head pose to arrive (within 1°) and stay still
+  for 0.6 s. Without that, the live check never got a still laser-off picture.
 - Publishing is automatic: `.github/workflows/sync-hf-space.yml` mirrors `reachy_cat/` to the Space on push (needs the `HF_TOKEN` repo secret, which the user sets). Manual fallback: `git subtree push --prefix reachy_cat hf main`.
 
 ## Laser hardware

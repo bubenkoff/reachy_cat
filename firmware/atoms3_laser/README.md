@@ -27,6 +27,8 @@ mpremote cp main.py :main.py
 mpremote reset
 ```
 
+Where to put the laser on the head, and how the app helps you aim it: `../../mounting.md`.
+
 ## Test (laser points away from people and pets)
 
 `main.py` runs at every power-up. With the board plugged in and the laser pointed at a wall:

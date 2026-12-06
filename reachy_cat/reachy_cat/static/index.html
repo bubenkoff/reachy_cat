@@ -29,6 +29,32 @@
             <p id="game-info" class="muted"></p>
         </section>
 
+        <section class="card" id="aim-card">
+            <h2>Laser aim</h2>
+            <p id="cal-info" class="muted"></p>
+            <div class="steps">
+                <button id="mount-btn">1 · Mounting helper</button>
+                <button id="cal-btn" class="primary">2 · Calibrate (~30 s)</button>
+            </div>
+            <div id="proc" hidden>
+                <div id="proc-bar"><div id="proc-fill"></div></div>
+                <p id="proc-msg"></p>
+                <p id="mount-verdict" class="verdict" hidden></p>
+                <button id="proc-stop" class="danger">■ Stop</button>
+            </div>
+            <label class="toggle">
+                <input type="checkbox" id="tap-aim">
+                <span>Test aim: tap the floor in the picture to put the dot there</span>
+            </label>
+            <details>
+                <summary>Where does the laser go?</summary>
+                <p class="muted">Flat against the <strong>side of the head</strong>, behind the glasses: lens end forward,
+                    level with the middle of the eyes, its front end about 13 mm behind the front face. The
+                    mounting helper then tells you, to the millimetre, how to straighten it. Full guide with
+                    measurements: <em>mounting.md</em> in the project.</p>
+            </details>
+        </section>
+
         <section class="card">
             <label class="toggle">
                 <input type="checkbox" id="auto_mode">
@@ -52,13 +78,18 @@
         <details class="card">
             <summary>Robot &amp; laser setup</summary>
             <div class="grid">
-                <label>Head height above floor (m)<input type="number" id="robot_height_m" step="0.05" min="0.05" max="2"></label>
+                <label>Laser is on the robot's<select id="laser_mount"><option value="left">left side</option><option value="right">right side</option></select></label>
+                <label>Head height above floor (m; 0.177 on the floor)<input type="number" id="robot_height_m" step="0.001" min="0.05" max="2"></label>
                 <label>Max dot distance (m)<input type="number" id="max_range_m" step="0.1" min="0.3" max="5"></label>
                 <label>Laser brightness (max 20%)<input type="number" id="laser_duty" step="0.01" min="0.01" max="0.2"></label>
                 <label>Laser port<input type="text" id="laser_port" placeholder="auto"></label>
-                <label>Laser aim left/right (°)<input type="number" id="laser_yaw_offset_deg" step="0.5" min="-20" max="20"></label>
-                <label>Laser aim up/down (°)<input type="number" id="laser_pitch_offset_deg" step="0.5" min="-20" max="20"></label>
+                <label>Nudge dot left (+) / right (−) °<input type="number" id="laser_yaw_offset_deg" step="0.25" min="-10" max="10"></label>
+                <label>Nudge dot farther (+) / closer (−) °<input type="number" id="laser_pitch_offset_deg" step="0.25" min="-10" max="10"></label>
             </div>
+            <label class="toggle">
+                <input type="checkbox" id="auto_recalibrate">
+                <span>Recalibrate by itself if the aim drifts</span>
+            </label>
             <label class="toggle">
                 <input type="checkbox" id="fake_cat">
                 <span>Testing: use a simulated cat</span>

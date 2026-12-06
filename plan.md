@@ -52,11 +52,13 @@ camera frame ──► cat detector ──► where is the cat? (box in the imag
 
 - **Cat detection:** a small pretrained object detector (YOLO "nano" size, trained on COCO, which
   already has a "cat" class), run several times a second.
-- **Aiming = "visual servoing":** the camera and the laser are both on the head, so they move
-  together. The app finds the red dot in the picture and keeps nudging the head until the dot
-  sits on the target spot. This corrects itself, so it doesn't need precise mounting. When the
-  dot can't be seen, it falls back to a calibrated offset: "the dot usually appears at pixel
-  (u, v)".
+- **Aiming = a calibrated beam** (changed 2026-12-06 from visual servoing, which would have to
+  find the dot in every picture while it moves): the laser is fixed to the head, so its beam is
+  a fixed line in the head's frame. A one-button calibration measures that line: the robot looks
+  at 9 floor spots, finds the dot at each by switching the laser off and on and comparing the
+  pictures, and fits a line. Then the head can be aimed at any floor point directly. A mounting
+  helper guides the physical placement in millimetres, and a live check during games notices if
+  the laser was knocked and recalibrates. Placement: `mounting.md`.
 - **Movement:** following the guide, there is one control loop and one place that sends motion
   targets (`set_target`) to the robot, plus safe motor on/off handling so the head never jerks.
 - **Antennas:** they twitch like ears when the cat is spotted, and pressing an antenna
@@ -93,9 +95,9 @@ camera frame ──► cat detector ──► where is the cat? (box in the imag
 2. Create the app with `reachy-mini-app-assistant` (published to Hugging Face, see Q6).
 3. Laser on/off from code (depends on Q2).
 4. Camera + cat detection shown live in the web UI (no movement yet).
-5. Laser-dot detection + calibration.
+5. Laser-dot detection + calibration. (Done in the simulator, 2026-12-06.)
 6. Aiming: the head moves the dot to a tapped point on the camera image (tested on the floor,
-   without the cat).
+   without the cat). (Done in the simulator, 2026-12-06: "Test aim" on the phone page.)
 7. Play behaviour + safety rules + game timing.
 8. Test with the real cat, tune, then optionally move it onto the robot (phase 2).
 
@@ -177,7 +179,9 @@ Answer:
 
 **Q3. Where will the laser be mounted** (top of the head, side, under the "chin")? 3D-printed
 mount, tape, clip?
-Answer:
+Answer: the user asked for the best position to be computed from the robot's dimensions
+(2026-12-06). Result: flat on the side of the head at eye height, fixed with thin VHB foam tape
+after the mounting helper says it's straight. Details and the reasons: `mounting.md`.
 
 **Q4. The room.** Where will the robot sit (floor, table, shelf) and roughly how big is the play
 area? Is the floor light or dark? (A red dot is harder to see on red/orange floors.)

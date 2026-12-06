@@ -23,7 +23,8 @@ from enum import Enum
 import numpy as np
 import numpy.typing as npt
 
-from . import geometry
+from . import aiming, geometry
+from .calibration import laser_model_for
 from .config import Settings, Store, in_quiet_hours
 
 Vec = npt.NDArray[np.float64]
@@ -105,6 +106,7 @@ class _Play:
     speed: float = 0.0
     wiggle_center: Vec | None = None
     last_cat_seen: float = 0.0
+    dark: bool = False  # escaping with the laser off (the beam had become unsafe)
 
 
 @dataclass
@@ -214,9 +216,19 @@ class Game:
         yaw = math.degrees(math.atan2(xy[1], xy[0]))
         return r_min <= r <= r_max and abs(yaw) <= s.max_yaw_deg
 
+    def laser_model(self, s: Settings) -> aiming.LaserModel:
+        """The measured beam if calibrated for this mount, else the documented mount position."""
+        return laser_model_for(self.store)
+
+    def _beam_origin(self, xy: Vec, s: Settings) -> Vec:
+        """Where the beam leaves the head when aimed at ``xy`` (world frame; yaw is what matters)."""
+        yaw = math.degrees(math.atan2(xy[1], xy[0]))
+        return aiming.head_rotation(yaw, 0.0) @ self.laser_model(s).origin
+
     def _is_safe(self, xy: Vec, cat_xy: Vec, s: Settings) -> bool:
         return self._in_play_area(xy, s) and geometry.beam_is_safe(
-            xy, cat_xy, s.floor_z, s.cat_radius_m, s.cat_height_m, s.dot_near_m * SAFE_MIN
+            xy, cat_xy, s.floor_z, s.cat_radius_m, s.cat_height_m, s.dot_near_m * SAFE_MIN,
+            beam_origin=self._beam_origin(xy, s),
         )
 
     @staticmethod
@@ -267,7 +279,7 @@ class Game:
     def _set_mode(self, mode: Mode, now: float, cat_xy: Vec, s: Settings) -> None:
         p = self._play
         assert p is not None
-        p.mode, p.waypoint, p.wiggle_center = mode, None, None
+        p.mode, p.waypoint, p.wiggle_center, p.dark = mode, None, None, False
         if mode == Mode.DART:
             p.waypoint = self._pick_waypoint(cat_xy, p.dot, s)
             p.speed, p.mode_until = self.rng.uniform(0.7, 1.1), now + 3.0
@@ -305,6 +317,9 @@ class Game:
             if jump is not None:
                 p.dot = jump
             self._set_mode(Mode.PAUSE, now, cat_xy, s)
+            # Freeze a moment on reappearing (like prey that just popped out). It also gives the
+            # live aim check a still dot: the head turns, waits, and the laser comes on.
+            p.mode_until = now + self.rng.uniform(1.2, 2.2)
             return
         choice = self.rng.choices(
             [Mode.DART, Mode.PAUSE, Mode.CREEP, Mode.WIGGLE, Mode.HIDE], weights=[35, 25, 20, 10, 10]
@@ -325,8 +340,11 @@ class Game:
             self._set_mode(Mode.LAND, now, cat_xy, s)
         elif cat_fresh and p.mode not in (Mode.FLEE, Mode.LAND, Mode.HIDE):
             too_close = np.linalg.norm(p.dot - cat_xy) < s.dot_near_m * FLEE_AT
-            if too_close or not self._is_safe(p.dot, cat_xy, s):
+            unsafe = not self._is_safe(p.dot, cat_xy, s)
+            if too_close or unsafe:
                 self._set_mode(Mode.FLEE, now, cat_xy, s)
+                if p.mode == Mode.FLEE:
+                    p.dark = unsafe  # unsafe: vanish and reappear where it lands; just close: run visibly
             elif not self._in_view(p.dot, cat_xy, LURE_CONE_DEG) and p.mode != Mode.DART:
                 self._set_mode(Mode.DART, now, cat_xy, s)  # cat walked off: come back to it
         if now >= p.mode_until and p.mode != Mode.LAND:
@@ -340,18 +358,29 @@ class Game:
             if dist <= step:
                 p.dot = p.waypoint.copy()
                 if p.mode in (Mode.DART, Mode.FLEE):
+                    was_dark = p.dark
                     self._set_mode(Mode.PAUSE, now, cat_xy, s)
+                    if was_dark:  # reappear and freeze a moment (also lets the live aim check measure)
+                        p.mode_until = now + self.rng.uniform(1.2, 2.2)
             else:
                 p.dot = p.dot + delta / dist * step
+                r = float(np.hypot(*p.dot))
+                if 1e-6 < r < MIN_DOT_RANGE_M:  # a straight path between two spots can cut inside the ring
+                    p.dot = p.dot * (MIN_DOT_RANGE_M / r)
         elif p.mode == Mode.WIGGLE and p.wiggle_center is not None:
             phase = 2 * math.pi * 6.0 * now
             p.dot = p.wiggle_center + 0.03 * np.array([math.sin(phase), math.cos(1.3 * phase)])
 
-        yaw, pitch = geometry.floor_to_head_angles(p.dot, s.floor_z, s.laser_yaw_offset_deg, s.laser_pitch_offset_deg)
+        yaw, pitch = aiming.aim(
+            self.laser_model(s), p.dot, s.floor_z, s.laser_yaw_offset_deg, s.laser_pitch_offset_deg
+        )
+        beam_down_deg = math.degrees(math.atan2(-s.floor_z, float(np.hypot(p.dot[0], p.dot[1]))))
         laser_on = (
             cat_fresh
             and p.mode != Mode.HIDE
-            and pitch + s.laser_pitch_offset_deg >= s.min_pitch_deg
+            and not p.dark
+            and beam_down_deg >= s.min_pitch_deg
+            and pitch <= MAX_PITCH_DEG + 5.0
             and self._in_view(p.dot, cat_xy, LURE_CONE_DEG)
             and self._is_safe(p.dot, cat_xy, s)
         )

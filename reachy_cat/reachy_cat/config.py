@@ -8,6 +8,8 @@ import logging
 import threading
 from pathlib import Path
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, ValidationError
 
 log = logging.getLogger(__name__)
@@ -29,15 +31,24 @@ class Settings(BaseModel):
     quiet_start: str = Field("23:00", pattern=r"^\d{2}:\d{2}$", description="No automatic games from...")
     quiet_end: str = Field("08:00", pattern=r"^\d{2}:\d{2}$", description="...until")
 
-    robot_height_m: float = Field(0.20, ge=0.05, le=2.0, description="Head height above the floor")
+    robot_height_m: float = Field(
+        0.177, ge=0.05, le=2.0,
+        description="Height of the head's center above the floor: 0.177 m when the robot stands on the floor; "
+        "add the table height if it stands on a table",
+    )
     min_pitch_deg: float = Field(10.0, ge=MIN_PITCH_DEG, le=40, description="Beam points at least this far down")
     max_range_m: float = Field(1.8, ge=0.3, le=5.0, description="Farthest dot distance from the robot")
     max_yaw_deg: float = Field(60.0, ge=10, le=150, description="How far left/right the dot may go")
 
     laser_duty: float = Field(0.2, gt=0, le=MAX_LASER_DUTY, description="Laser brightness (PWM duty, capped)")
     laser_port: str = Field("auto", description="'auto', 'virtual' or a serial port path")
-    laser_yaw_offset_deg: float = Field(0.0, ge=-20, le=20)
-    laser_pitch_offset_deg: float = Field(0.0, ge=-20, le=20)
+    laser_mount: Literal["left", "right"] = Field(
+        "left", description="Which side of the head the laser is on (the robot's left or right), see mounting.md"
+    )
+    # Manual fine-tuning on top of the calibration (normally 0; calibration resets them).
+    laser_yaw_offset_deg: float = Field(0.0, ge=-10, le=10, description="Nudge the dot left (+) / right (-)")
+    laser_pitch_offset_deg: float = Field(0.0, ge=-10, le=10, description="Nudge the dot farther (+) / closer (-)")
+    auto_recalibrate: bool = Field(True, description="Recalibrate by itself when the live check sees the aim drift")
 
     cat_radius_m: float = Field(0.25, ge=0.1, le=0.6, description="Keep-out radius around the cat")
     cat_height_m: float = Field(0.40, ge=0.1, le=1.0, description="Cat height for beam clearance")
@@ -49,6 +60,18 @@ class Settings(BaseModel):
     @property
     def floor_z(self) -> float:
         return -self.robot_height_m
+
+
+class Calibration(BaseModel):
+    """The measured laser beam, in the head frame (see aiming.py)."""
+
+    origin: list[float]
+    direction: list[float]
+    rms_cm: float
+    spots: int
+    robot_height_m: float  # the head height it was measured with
+    laser_mount: str
+    when: str  # ISO time
 
 
 class PlayLog(BaseModel):
@@ -67,6 +90,13 @@ class Store:
         self._lock = threading.Lock()
         self.settings = self._load(self._dir / "settings.json", Settings)
         self.play_log = self._load(self._dir / "play_log.json", PlayLog)
+        self.calibration: Calibration | None = None
+        try:
+            self.calibration = Calibration.model_validate_json((self._dir / "calibration.json").read_text())
+        except FileNotFoundError:
+            pass
+        except (ValidationError, OSError) as e:
+            log.warning("Ignoring unreadable calibration: %s", e)
 
     @staticmethod
     def _load(path: Path, model: type[BaseModel]):  # type: ignore[no-untyped-def]
@@ -92,6 +122,22 @@ class Store:
             self.settings = Settings.model_validate(merged)
             self._save("settings.json", self.settings)
             return self.settings
+
+    def save_calibration(self, calibration: Calibration) -> None:
+        with self._lock:
+            self.calibration = calibration
+            self._save("calibration.json", calibration)
+            # The calibration replaces any manual nudges.
+            self.settings = self.settings.model_copy(update={"laser_yaw_offset_deg": 0.0, "laser_pitch_offset_deg": 0.0})
+            self._save("settings.json", self.settings)
+
+    def calibration_is_current(self) -> bool:
+        c = self.calibration
+        return (
+            c is not None
+            and c.laser_mount == self.settings.laser_mount
+            and abs(c.robot_height_m - self.settings.robot_height_m) < 0.01
+        )
 
     def _rollover(self, today: str) -> None:
         if self.play_log.day != today:
