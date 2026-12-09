@@ -70,7 +70,15 @@
             </label>
             <label>Talk at most every (seconds)<input type="number" id="voice_gap_s" step="5" min="3" max="600"></label>
             <label>Cat's name, as you call it<input type="text" id="cat_name" maxlength="40" placeholder="e.g. Мурчику"></label>
-            <label>Voice language<select id="voice_language"><option value="uk">Українська</option><option value="en">English</option></select></label>
+            <label>Voice language (any, e.g. Ukrainian, English, Polish)<input type="text" id="voice_language" maxlength="40"></label>
+            <details>
+                <summary>What the robot says</summary>
+                <p class="muted">One phrase per line; {name} is the cat's name. Phrases come out in the language
+                    above with an OpenAI key; without a key, built-in recorded phrases play.</p>
+                <div id="phrase-editors"></div>
+                <button id="phrases-save">Save phrases</button>
+                <button id="phrases-reset">Built-in phrases</button>
+            </details>
             <div class="voice-key">
                 <label>OpenAI key for a natural voice (optional; stored only on the robot)
                     <input type="password" id="openai-key" autocomplete="off" placeholder="sk-...">

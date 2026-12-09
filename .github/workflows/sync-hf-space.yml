@@ -1,4 +1,4 @@
-# Mirror the app folder (reachy_cat/) to the private Hugging Face Space on every push to main.
+# Mirror the app folder (reachy_cat/) to the Hugging Face Space on every push to main.
 # GitHub is the source of truth; the Space is overwritten with the folder's history.
 # Needs a repo secret HF_TOKEN: a Hugging Face token with write access to the Space.
 name: Sync app to Hugging Face Space

@@ -13,8 +13,8 @@ Setup complete: YES (2026-12-05). HF CLI logged in as the user's account.
   reachy_mini_conversation_app, reachy_mini_dances_library, marionette, fire_nation_attacked,
   spaceship_game, reachy_mini_radio, reachy_mini_simon, hand_tracker_v2). Re-clone with the list
   in `resources/reachy_mini/skills/setup-environment.md`.
-- Git: project repo https://github.com/bubenkoff/reachy_cat (private, created 2026-12-05).
-- Publishing (user's choice): **private** HF Space https://huggingface.co/spaces/bubenkoff/reachy_cat
+- Git: project repo https://github.com/bubenkoff/reachy_cat (created 2026-12-05, public since 2026-12-09).
+- Publishing: public HF Space (made public 2026-12-09) https://huggingface.co/spaces/bubenkoff/reachy_cat
   (created by `reachy-mini-app-assistant create reachy_cat . --publish --private`).
 - Repo layout: ONE git repo (GitHub). The app package lives in `reachy_cat/` (HF Space content);
   plan.md, wiring.md and agents.local.md sit at the root. The assistant's nested `reachy_cat/.git`

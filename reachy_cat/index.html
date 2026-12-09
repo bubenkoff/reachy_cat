@@ -1,39 +1,104 @@
 <!doctype html>
-<html>
+<html lang="en">
 
 <head>
 	<meta charset="utf-8" />
-	<meta name="viewport" content="width=device-width" />
-	<title> Reachy Cat </title>
-	<link rel="stylesheet" href="style.css" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Reachy Cat</title>
+	<style>
+		:root { --ink: #2b2118; --muted: #6f6253; --paper: #fbf6ef; --card: #ffffff; --red: #e0322b; --line: #eadfce; }
+		* { box-sizing: border-box; }
+		body { margin: 0; font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--paper); }
+		a { color: var(--red); }
+		.wrap { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+		header { padding: 48px 0 24px; text-align: center; }
+		h1 { font-size: 44px; margin: 0 0 8px; letter-spacing: -0.5px; }
+		h1 .dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--red); box-shadow: 0 0 12px 3px rgba(224, 50, 43, .55); margin-left: 6px; vertical-align: middle; }
+		.tagline { font-size: 21px; color: var(--muted); margin: 0 auto; max-width: 640px; }
+		.hero { margin: 28px auto 12px; border-radius: 16px; overflow: hidden; box-shadow: 0 12px 40px rgba(43, 33, 24, .18); max-width: 720px; }
+		.hero img { display: block; width: 100%; height: auto; }
+		.cta { text-align: center; margin: 18px 0 40px; }
+		.btn { display: inline-block; padding: 12px 22px; border-radius: 999px; font-weight: 600; text-decoration: none; margin: 6px; }
+		.btn.primary { background: var(--red); color: #fff; }
+		.btn.ghost { border: 2px solid var(--line); color: var(--ink); background: var(--card); }
+		.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+		.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+		.card h3 { margin: 0 0 6px; font-size: 18px; }
+		.card p { margin: 0; color: var(--muted); font-size: 16px; }
+		h2 { font-size: 26px; margin: 44px 0 14px; }
+		table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+		td { padding: 10px 14px; border-top: 1px solid var(--line); vertical-align: top; }
+		tr:first-child td { border-top: 0; }
+		td:first-child { font-weight: 600; width: 42%; }
+		ol li { margin: 6px 0; }
+		footer { margin: 56px 0 32px; text-align: center; color: var(--muted); font-size: 14px; }
+	</style>
 </head>
 
 <body>
-	<div class="hero">
-		<div class="hero-content">
-			<div class="app-icon">🤖⚡</div>
-			<h1> Reachy Cat </h1>
-			<p class="tagline">Enter your tagline here</p>
-		</div>
-	</div>
+	<div class="wrap">
+		<header>
+			<h1>Reachy Cat<span class="dot"></span></h1>
+			<p class="tagline">Your Reachy Mini plays with your cat. It spots the cat, puts a laser dot on the floor
+				and makes it behave like prey, and it cheers the cat on by name.</p>
+			<div class="hero"><img src="media/demo.gif" alt="Reachy Mini playing with a cat using a laser dot"></div>
+			<div class="cta">
+				<a class="btn primary" href="https://photos.app.goo.gl/1JCR9HEdfhcqc6299" target="_blank">▶ Watch the video</a>
+				<a class="btn ghost" href="https://github.com/bubenkoff/reachy_cat" target="_blank">Source &amp; build guide</a>
+			</div>
+		</header>
 
-	<div class="container">
-		<div class="main-card">
-			<div class="app-preview">
-				<div class="preview-image">
-					<div class="camera-feed">🛠️</div>
-				</div>
+		<div class="grid">
+			<div class="card">
+				<h3>🐾 Finds the cat by itself</h3>
+				<p>A detector runs on the robot, no cloud. The cat walks in, the robot says hello, and the game starts.</p>
+			</div>
+			<div class="card">
+				<h3>🔴 Plays like prey</h3>
+				<p>The dot dashes, freezes, sneaks, twitches, draws figure eights and squares, and runs off when the cat pounces.</p>
+			</div>
+			<div class="card">
+				<h3>🗣️ Talks to the cat</h3>
+				<p>"Look!", "Get it!", "Almost!" and the cat's name, in any language. Every phrase is editable.</p>
+			</div>
+			<div class="card">
+				<h3>✨ Lures it in</h3>
+				<p>Press Play now and the robot starts playing straight away, even before the cat shows up.</p>
+			</div>
+			<div class="card">
+				<h3>🎯 Aims itself</h3>
+				<p>A 30-second calibration finds where the laser points; during play it rechecks and recalibrates.</p>
+			</div>
+			<div class="card">
+				<h3>⏱️ Knows when to stop</h3>
+				<p>Game length, rest time, games per day and quiet hours. Push an antenna to start or stop.</p>
 			</div>
 		</div>
-	</div>
 
-	<div class="footer">
-		<p>
-			🤖 Reachy Cat •
-			<a href="https://github.com/pollen-robotics" target="_blank">Pollen Robotics</a> •
-			<a href="https://huggingface.co/spaces/pollen-robotics/reachy-mini-landing-page#apps" target="_blank">Browse More
-				Apps</a>
-		</p>
+		<h2>What you need</h2>
+		<table>
+			<tr><td>Reachy Mini Wireless</td><td>The robot; the app runs on it.</td></tr>
+			<tr><td>M5Stack AtomS3 Lite</td><td>A tiny USB controller that switches the laser.</td></tr>
+			<tr><td>M5Stack Laser TX Unit</td><td>The red laser module on the head (Grove cable included).</td></tr>
+			<tr><td>Thin USB-C cable, 30–50 cm</td><td>From the AtomS3 Lite to the USB-C port in the robot's base.</td></tr>
+			<tr><td>Double-sided tape or a strap</td><td>To fix the laser on the head.</td></tr>
+			<tr><td>OpenAI API key (optional)</td><td>A natural voice in any language; built-in phrases play without it.</td></tr>
+		</table>
+
+		<h2>Setting it up</h2>
+		<ol>
+			<li>Flash the laser controller once (<a href="https://github.com/bubenkoff/reachy_cat/blob/main/firmware/atoms3_laser/README.md" target="_blank">firmware guide</a>).</li>
+			<li>Fix the laser on top of the head or on its side, lens forward, and plug the controller into the robot's base.</li>
+			<li>Install Reachy Cat from this Space through the Reachy Mini dashboard and start it.</li>
+			<li>Open the app's page (port 8042): set where the laser sits and how high the head is above the floor.</li>
+			<li>Calibrate (about 30 s), set the cat's name and language, and play.</li>
+		</ol>
+
+		<footer>
+			Reachy Cat · Apache 2.0 ·
+			<a href="https://github.com/bubenkoff/reachy_cat" target="_blank">GitHub</a> ·
+			<a href="https://huggingface.co/spaces/pollen-robotics/reachy-mini-landing-page#apps" target="_blank">More Reachy Mini apps</a>
+		</footer>
 	</div>
 </body>
 

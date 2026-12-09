@@ -78,7 +78,7 @@ class ReachyCat(ReachyMiniApp):
         logging.basicConfig(level=logging.INFO)
         store = Store()
         voice = Voice(store._dir / "openai_key")
-        voice.prepare(store.settings.voice_language, store.settings.cat_name)
+        voice.prepare(store.settings.voice_language, store.settings.cat_name, store.settings.voice_phrases)
         game = Game(store)
         perception = Perception(reachy_mini, store)
         runner = ProcedureRunner(perception, store)
@@ -130,7 +130,7 @@ class ReachyCat(ReachyMiniApp):
                     antennas, dot_xy, want_laser = cmd.antennas, cmd.dot_xy, cmd.laser_on
                     for c in game.cues:
                         if s.voice:
-                            voice.say(c, now, s.voice_gap_s, s.voice_language, s.cat_name)
+                            voice.say(c, now, s.voice_gap_s, s.voice_language, s.cat_name, s.voice_phrases)
                     game.cues.clear()
                     st = game.status
                     text = st.state + (f" / {st.mode}" if st.mode else "")

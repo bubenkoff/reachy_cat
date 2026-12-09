@@ -8,6 +8,7 @@ name = "reachy_cat"
 version = "0.1.0"
 description = "Reachy Mini plays with your cat: finds it with the camera and moves a head-mounted laser dot like prey"
 readme = "README.md"
+license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
 dependencies = [
     "reachy-mini[opencv]",

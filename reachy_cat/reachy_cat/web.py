@@ -88,7 +88,7 @@ def register_routes(
 
     def _prepare_voice() -> None:
         if voice is not None:
-            voice.prepare(store.settings.voice_language, store.settings.cat_name)
+            voice.prepare(store.settings.voice_language, store.settings.cat_name, store.settings.voice_phrases)
 
     @app.post("/api/settings")
     def update_settings(changes: dict[str, Any]) -> dict[str, Any]:

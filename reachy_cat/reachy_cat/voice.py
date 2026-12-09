@@ -24,11 +24,8 @@ DAEMON_URL = "http://localhost:8000/api/media/play_sound"
 TTS_URL = "https://api.openai.com/v1/audio/speech"
 TTS_MODEL = "gpt-4o-mini-tts"
 TTS_VOICE = "coral"
-TTS_STYLE = {
-    "uk": "Speak Ukrainian. ",
-    "en": "Speak English. ",
-}
 TTS_TONE = (
+    "Speak {language}. "
     "You are playing with a cat: warm, playful, excited, a bit high-pitched, like an owner cheering "
     "their cat on. Short, lively and loud."
 )
@@ -63,10 +60,28 @@ PHRASES: dict[str, dict[str, list[str]]] = {
 }
 
 
-def phrases(lang: str, name: str) -> dict[str, list[str]]:
+CUES = ("seen", "start", "chase", "near", "shape", "lost")
+
+
+def builtin_table(language: str) -> str:
+    """Which built-in phrase set fits ``language`` (anything else gets English, to rewrite in settings)."""
+    low = language.strip().lower()
+    return "uk" if low.startswith(("uk", "укр")) else "en"
+
+
+def default_phrases(language: str) -> dict[str, list[str]]:
+    return {cue: list(PHRASES[builtin_table(language)][cue]) for cue in CUES}
+
+
+def phrases(language: str, name: str, custom: dict[str, list[str]] | None = None) -> dict[str, list[str]]:
+    """Phrases per moment, the cat's name filled in; phrases with {name} are skipped while no name is set."""
     name = name.strip()
-    table = PHRASES.get(lang, PHRASES["uk"])
-    return {cue: [t.format(name=name) for t in texts if name or "{name}" not in t] for cue, texts in table.items()}
+    table = default_phrases(language)
+    for cue, texts in (custom or {}).items():
+        texts = [t.strip() for t in texts if t.strip()]
+        if cue in table and texts:
+            table[cue] = texts
+    return {cue: [t.replace("{name}", name) for t in texts if name or "{name}" not in t] for cue, texts in table.items()}
 
 
 def make_loud(src: Path, dst: Path) -> None:
@@ -91,7 +106,7 @@ class Voice:
         self.url = url
         self._last = 0.0
         self._making = threading.Lock()
-        self._want: tuple[str, str] = ("uk", "")
+        self._want: tuple[str, str, dict] = ("Ukrainian", "", {})
         self.tts_error: str | None = None
 
     # --- key -----------------------------------------------------------------------------------------
@@ -124,11 +139,12 @@ class Voice:
     def status(self) -> dict:
         texts = [t for ts in phrases(*self._want).values() for t in ts]
         made = sum(self._loud(self._want[0], t).exists() for t in texts)
-        return {"key_set": self.has_key, "tts_phrases": f"{made}/{len(texts)}", "tts_error": self.tts_error}
+        return {"key_set": self.has_key, "tts_phrases": f"{made}/{len(texts)}", "tts_error": self.tts_error,
+                "defaults": default_phrases(self._want[0])}
 
     # --- phrases -------------------------------------------------------------------------------------
     def _cached(self, lang: str, text: str) -> Path:
-        style = TTS_STYLE.get(lang, "") + TTS_TONE
+        style = TTS_TONE.format(language=lang.strip())
         h = hashlib.sha1(f"{TTS_MODEL}|{TTS_VOICE}|{style}|{text}".encode()).hexdigest()[:16]
         return self.cache_dir / f"{h}.wav"
 
@@ -138,21 +154,21 @@ class Voice:
     def _recorded_loud(self, src: Path) -> Path:
         return self.cache_dir / "recorded" / src.parent.name / src.name
 
-    def prepare(self, lang: str, name: str) -> None:
+    def prepare(self, lang: str, name: str, custom: dict[str, list[str]] | None = None) -> None:
         """Get the phrases for this language and name ready (loud copies; OpenAI TTS with a key), in the background."""
-        self._want = (lang, name)
-        threading.Thread(target=self._make_all, args=(lang, name), daemon=True, name="voice-prepare").start()
+        self._want = (lang, name, dict(custom or {}))
+        threading.Thread(target=self._make_all, args=self._want, daemon=True, name="voice-prepare").start()
 
-    def _make_all(self, lang: str, name: str) -> None:
+    def _make_all(self, lang: str, name: str, custom: dict[str, list[str]] | None = None) -> None:
         with self._making:
             try:
-                for src in sorted((SOUNDS / lang).glob("*.wav")):
+                for src in sorted((SOUNDS / builtin_table(lang)).glob("*.wav")):
                     dst = self._recorded_loud(src)
                     if not dst.exists():
                         dst.parent.mkdir(parents=True, exist_ok=True)
                         make_loud(src, dst)
                 self.cache_dir.mkdir(parents=True, exist_ok=True)
-                for texts in phrases(lang, name).values():
+                for texts in phrases(lang, name, custom).values():
                     for text in texts:
                         raw, loud = self._cached(lang, text), self._loud(lang, text)
                         if loud.exists():
@@ -165,7 +181,7 @@ class Voice:
                                 TTS_URL,
                                 headers={"Authorization": f"Bearer {key}"},
                                 json={"model": TTS_MODEL, "voice": TTS_VOICE, "input": text,
-                                      "instructions": TTS_STYLE.get(lang, "") + TTS_TONE, "response_format": "wav"},
+                                      "instructions": TTS_TONE.format(language=lang.strip()), "response_format": "wav"},
                                 timeout=30,
                             )
                             if r.status_code != 200:
@@ -182,19 +198,19 @@ class Voice:
                 self.tts_error = f"Voice preparation failed: {e}"
                 log.warning("%s", self.tts_error)
 
-    def say(self, cue: str, now: float | None = None, min_gap_s: float = 15.0, lang: str = "uk",
-            name: str = "") -> bool:
+    def say(self, cue: str, now: float | None = None, min_gap_s: float = 15.0, lang: str = "Ukrainian",
+            name: str = "", custom: dict[str, list[str]] | None = None) -> bool:
         """Play a random phrase for ``cue`` (seen, start, chase, near, shape, lost) unless one played lately."""
         now = time.monotonic() if now is None else now
         if now - self._last < (3.0 if cue == "seen" else min_gap_s):  # always greet the cat
             return False
-        if (lang, name) != self._want:
-            self.prepare(lang, name)
-        made = [self._loud(lang, t) for t in phrases(lang, name).get(cue, [])] if self.has_key else []
+        if (lang, name, dict(custom or {})) != self._want:
+            self.prepare(lang, name, custom)
+        made = [self._loud(lang, t) for t in phrases(lang, name, custom).get(cue, [])] if self.has_key else []
         files = [p for p in made if p.exists()]
-        if not files:  # recorded fallback (loud copy if ready)
+        if not files:  # recorded fallback (built-in phrases, no name)
             files = [self._recorded_loud(f) if self._recorded_loud(f).exists() else f
-                     for f in sorted((SOUNDS / lang).glob(f"{cue}_*.wav"))]
+                     for f in sorted((SOUNDS / builtin_table(lang)).glob(f"{cue}_*.wav"))]
         if not files:
             return False
         self._last = now

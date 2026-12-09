@@ -14,6 +14,24 @@ function showError(msg) {
     el.textContent = msg || "";
 }
 
+const CUES = { seen: "Sees the cat", start: "Game starts", chase: "Dot dashes off", near: "Cat almost caught it",
+    shape: "Dot draws a shape", lost: "Cat went away" };
+let phrasesShown = false;
+
+function showPhrases(settings, defaults) {
+    const box = $("phrase-editors");
+    if (!defaults || (phrasesShown && box.contains(document.activeElement))) return;
+    if (!phrasesShown) {
+        box.innerHTML = Object.entries(CUES).map(([cue, title]) =>
+            `<label>${title}<textarea id="ph-${cue}" rows="3"></textarea></label>`).join("");
+    }
+    for (const cue of Object.keys(CUES)) {
+        const own = (settings.voice_phrases || {})[cue];
+        $("ph-" + cue).value = (own && own.length ? own : defaults[cue] || []).join("\n");
+    }
+    phrasesShown = true;
+}
+
 function showVoice(v) {
     if (!v) return;
     $("voice-info").textContent = !v.key_set ? "No key: recorded voice."
@@ -21,6 +39,17 @@ function showVoice(v) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+    $("phrases-save").addEventListener("click", async () => {
+        const own = {};
+        for (const cue of Object.keys(CUES)) {
+            own[cue] = $("ph-" + cue).value.split("\n").map((t) => t.trim()).filter(Boolean);
+        }
+        try { await api("/api/settings", { voice_phrases: own }); showError(null); } catch (e) { showError(e.message); }
+    });
+    $("phrases-reset").addEventListener("click", async () => {
+        phrasesShown = false;
+        try { await api("/api/settings", { voice_phrases: {} }); showError(null); } catch (e) { showError(e.message); }
+    });
     const surface = $("surface_cm");
     surface.addEventListener("focus", () => { editing = "surface_cm"; });
     surface.addEventListener("blur", () => { editing = null; });
@@ -57,6 +86,7 @@ function fmtSeconds(s) {
 
 function render(st) {
     showVoice(st.voice);
+    if (st.voice) showPhrases(st.settings, st.voice.defaults);
     if (editing !== "surface_cm") {
         $("surface_cm").value = Math.max(0, Math.round((st.settings.robot_height_m - HEAD_ON_FLOOR_M) * 100));
     }
