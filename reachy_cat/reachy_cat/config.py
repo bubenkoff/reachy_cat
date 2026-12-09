@@ -44,6 +44,7 @@ class Settings(BaseModel):
         "with no time limit, no rest between games and no daily limit",
     )
     voice: bool = Field(True, description="Cheer the cat on with short spoken phrases during play")
+    sounds: bool = Field(True, description="Play sounds cats like during play: bird chirps, mouse squeaks, crinkling, a bell")
     voice_gap_s: float = Field(15.0, ge=3, le=600, description="At most one phrase this often (seconds)")
     voice_volume: int = Field(100, ge=5, le=100, description="Voice loudness, percent")
     voice_prompt: str = Field(

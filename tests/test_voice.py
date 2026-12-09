@@ -29,3 +29,21 @@ def test_say_rate_limit_and_key_file(tmp_path: Path, monkeypatch):
     v.set_key("sk-test")
     assert (tmp_path / "openai_key").stat().st_mode & 0o777 == 0o600
     assert "sk-test" not in str(v.status())
+
+
+def test_cat_sounds_are_made_and_played(tmp_path: Path, monkeypatch):
+    from reachy_cat import sounds
+
+    files = sounds.make_all(tmp_path / "s")
+    assert set(files) == set(sounds.KINDS) and all(len(v) == sounds.VARIANTS for v in files.values())
+    assert all(p.stat().st_size > 2000 for v in files.values() for p in v)
+    assert all(kind in sounds.KINDS for kinds in sounds.CUE_SOUNDS.values() for kind in kinds)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    played = []
+    v = Voice(tmp_path / "openai_key", cache_dir=tmp_path / "cache")
+    v._sound_files = files
+    v._play = lambda path, volume=100: played.append(path)  # type: ignore[method-assign]
+    monkeypatch.setattr("threading.Thread", lambda target, args, **kw: type("T", (), {"start": lambda self: target(*args)})())
+    assert v.say("chase", now=100.0, use_voice=False, use_sounds=True)
+    assert played and played[-1].parent == tmp_path / "s"
+    assert not v.say("chase", now=200.0, use_voice=False, use_sounds=False)

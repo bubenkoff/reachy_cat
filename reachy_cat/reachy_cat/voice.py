@@ -17,6 +17,8 @@ from pathlib import Path
 
 import requests
 
+from . import sounds as cat_sounds
+
 log = logging.getLogger(__name__)
 
 SOUNDS = Path(__file__).parent / "sounds"  # <lang>/<cue>_<n>.wav, recorded with macOS `say`
@@ -117,6 +119,7 @@ class Voice:
         self._last = 0.0
         self._making = threading.Lock()
         self._want: tuple[str, str, dict] = ("Ukrainian", "", {})
+        self._sound_files: dict[str, list[Path]] = {}
         self.tts_error: str | None = None
 
     # --- key -----------------------------------------------------------------------------------------
@@ -172,6 +175,8 @@ class Voice:
     def _make_all(self, lang: str, name: str, custom: dict[str, list[str]] | None = None) -> None:
         with self._making:
             try:
+                if not self._sound_files:
+                    self._sound_files = cat_sounds.make_all(self.cache_dir / "sounds")
                 for src in sorted((SOUNDS / builtin_table(lang)).glob("*.wav")):
                     dst = self._recorded_loud(src)
                     if not dst.exists():
@@ -240,13 +245,22 @@ class Voice:
         return out
 
     def say(self, cue: str, now: float | None = None, min_gap_s: float = 15.0, lang: str = "Ukrainian",
-            name: str = "", custom: dict[str, list[str]] | None = None, volume: int = 100) -> bool:
+            name: str = "", custom: dict[str, list[str]] | None = None, volume: int = 100,
+            use_voice: bool = True, use_sounds: bool = False) -> bool:
         """Play a random phrase for ``cue`` (seen, start, chase, near, shape, lost) unless one played lately."""
         now = time.monotonic() if now is None else now
         if now - self._last < (3.0 if cue == "seen" else min_gap_s):  # always greet the cat
             return False
         if (lang, name, dict(custom or {})) != self._want:
             self.prepare(lang, name, custom)
+        sound_files = [f for kind in cat_sounds.CUE_SOUNDS.get(cue, ()) for f in self._sound_files.get(kind, [])]
+        if use_sounds and sound_files and (not use_voice or self.rng.random() < 0.5):
+            self._last = now
+            path = self.rng.choice(sound_files)
+            threading.Thread(target=self._play, args=(path, volume), daemon=True, name="voice").start()
+            return True
+        if not use_voice:
+            return False
         made = [self._loud(lang, t) for t in phrases(lang, name, custom).get(cue, [])] if self.has_key else []
         files = [p for p in made if p.exists()]
         if not files:  # recorded fallback (built-in phrases, no name)

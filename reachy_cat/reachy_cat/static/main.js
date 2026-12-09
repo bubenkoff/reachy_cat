@@ -5,7 +5,7 @@ const NUMBER_FIELDS = ["game_minutes", "lure_minutes", "cooldown_minutes", "max_
     "max_range_m", "laser_duty", "laser_yaw_offset_deg", "laser_pitch_offset_deg", "voice_gap_s", "voice_volume"];
 const TEXT_FIELDS = ["quiet_start", "quiet_end", "laser_port", "laser_mount", "cat_name", "voice_language"];
 const HEAD_ON_FLOOR_M = 0.177; // head (laser) height when the robot stands on the floor
-const BOOL_FIELDS = ["auto_mode", "nonstop", "quiet_hours", "daily_limit", "voice", "fake_cat", "auto_recalibrate"];
+const BOOL_FIELDS = ["auto_mode", "nonstop", "quiet_hours", "daily_limit", "voice", "sounds", "fake_cat", "auto_recalibrate"];
 let editing = null; // field the user is typing in: don't overwrite it from polling
 
 function showError(msg) {
@@ -113,7 +113,9 @@ function render(st) {
     $("laser-badge").classList.toggle("laser", st.laser_on);
     const s = st.settings;
     $("games-summary").textContent = `${st.games_today} today · ` + (s.nonstop ? "non-stop" : s.auto_mode ? "automatic" : "manual");
-    $("voice-summary").textContent = !s.voice ? "off" : (s.cat_name ? `${s.cat_name} · ` : "") + `${s.voice_language} · ${s.voice_volume}%`;
+    $("voice-summary").textContent = !s.voice && !s.sounds ? "off"
+        : [s.voice ? (s.cat_name ? `${s.cat_name} · ` : "") + s.voice_language : null, s.sounds ? "sounds" : null, `${s.voice_volume}%`]
+            .filter(Boolean).join(" · ");
     $("volume-out").textContent = `${s.voice_volume}%`;
     $("play-hint").textContent = s.nonstop
         ? `Starts right away. No cat in view: lures it for ${s.lure_minutes} min; with the cat it plays until you press Stop or the cat leaves.`
