@@ -19,11 +19,13 @@ Install it on your robot from the Hugging Face Space:
 - **Plays like prey, not like a pointer.** The dot dashes away, stops dead, sneaks back, wiggles
   on the spot and draws figure eights, squares and circles on the floor. When the cat gets close
   it runs off. It stays lit for the whole game, so the cat has time to notice it and get hooked.
-- **Talks to the cat.** "Look!", "Get it!", "Almost!", and the cat's name, all editable. Built-in
-  phrases in Ukrainian and English work out of the box. With an OpenAI API key (optional) the robot
-  speaks any language in a natural voice.
+- **Talks to the cat.** "Look!", "Get it!", "Almost!", and the cat's name. Built-in phrases in
+  Ukrainian and English work out of the box; volume and how often it talks are settings. With an
+  OpenAI API key (optional) the robot speaks any language in a natural voice, and writes new phrases
+  from a description ("short and funny, for a lazy old cat").
 - **Lures the cat in.** Press **Play now** and the robot starts playing straight away, even with
-  no cat in sight, to get its attention.
+  no cat in sight, for as long as you set (2 minutes by default). When the cat comes, a normal game
+  begins.
 - **Aims itself.** A 30-second calibration finds where the laser really points, so the dot lands
   where the game wants it. During play the robot keeps checking and recalibrates if the laser
   gets knocked.
