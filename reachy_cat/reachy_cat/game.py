@@ -47,6 +47,9 @@ SAFE_MIN = 0.8
 LAND_S = 5.0  # last seconds of a game: the dot slows down and stops
 
 
+LOOK_AROUND_EVERY_S = 60.0  # watching: how often to glance left and right for the cat
+LOOK_AROUND_S = 10.0
+
 class State(str, Enum):
     WATCHING = "watching"
     PLAYING = "playing"
@@ -171,10 +174,13 @@ class Game:
             if not s.auto_mode and self._manual_start_until is None:
                 # Not looking for a game: hold still, looking a little down.
                 return Command(0.0, max(s.min_pitch_deg, 15.0), (0.0, 0.0), False, None, State.WATCHING)
-            yaw = 0.7 * s.max_yaw_deg * math.sin(2 * math.pi * now / 24.0)
-            pitch = max(s.min_pitch_deg, 15.0) + 2.0 * math.sin(2 * math.pi * now / 5.0)
-            a = 0.15 * math.sin(2 * math.pi * now / 4.0)
-            return Command(yaw, pitch, (a, -a), False, None, State.WATCHING)
+            # Mostly still (the camera already sees ~90 degrees); once a minute a slow glance to
+            # each side to look for the cat.
+            phase = now % LOOK_AROUND_EVERY_S
+            yaw = 0.0
+            if phase < LOOK_AROUND_S:
+                yaw = 0.7 * s.max_yaw_deg * math.sin(2 * math.pi * phase / LOOK_AROUND_S)
+            return Command(yaw, max(s.min_pitch_deg, 15.0), (0.0, 0.0), False, None, State.WATCHING)
 
         if self._spotted_since is None:
             self._spotted_since = now
