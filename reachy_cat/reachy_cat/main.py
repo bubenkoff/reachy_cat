@@ -209,7 +209,7 @@ class ReachyCat(ReachyMiniApp):
                     and not runner.active
                     and game.state == State.WATCHING
                     and not perception.seen_recently(AUTO_RECAL_QUIET_S)
-                    and not in_quiet_hours(dt.datetime.now(), s.quiet_start, s.quiet_end)
+                    and not (s.quiet_hours and in_quiet_hours(dt.datetime.now(), s.quiet_start, s.quiet_end))
                 ):
                     log.info("Live aim check: median error %s cm; recalibrating", monitor.status()["median_cm"])
                     monitor.reset()

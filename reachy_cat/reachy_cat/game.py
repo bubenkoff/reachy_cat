@@ -177,13 +177,13 @@ class Game:
 
     def auto_start_blocker(self, s: Settings, wall: dt.datetime) -> str | None:
         """Why an automatic game can't start now (None if it can)."""
-        if in_quiet_hours(wall, s.quiet_start, s.quiet_end):
+        if s.quiet_hours and in_quiet_hours(wall, s.quiet_start, s.quiet_end):
             return f"quiet hours until {s.quiet_end}"
         if s.nonstop:
             return None
         if not s.auto_mode:
             return "auto mode is off"
-        if s.max_games_per_day and self.store.games_today(wall) >= s.max_games_per_day:
+        if s.daily_limit and self.store.games_today(wall) >= s.max_games_per_day:
             return "daily limit reached"
         ready_at = self.store.play_log.last_game_end + s.cooldown_minutes * 60
         if wall.timestamp() < ready_at:

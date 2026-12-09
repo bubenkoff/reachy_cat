@@ -129,3 +129,6 @@ input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--accent)
 output { color: var(--text); font-weight: 600; }
 #phrase-editors label { display: block; margin-top: 0.8rem; font-size: 0.9rem; color: var(--muted); }
 code { background: #1d1b22; padding: 0 0.3rem; border-radius: 4px; }
+.check { display: flex; align-items: center; gap: 0.4rem; }
+.check input { width: 1.1rem; height: 1.1rem; margin: 0; }
+input:disabled { opacity: 0.4; }

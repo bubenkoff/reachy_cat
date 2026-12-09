@@ -5,7 +5,7 @@ const NUMBER_FIELDS = ["game_minutes", "lure_minutes", "cooldown_minutes", "max_
     "max_range_m", "laser_duty", "laser_yaw_offset_deg", "laser_pitch_offset_deg", "voice_gap_s", "voice_volume"];
 const TEXT_FIELDS = ["quiet_start", "quiet_end", "laser_port", "laser_mount", "cat_name", "voice_language"];
 const HEAD_ON_FLOOR_M = 0.177; // head (laser) height when the robot stands on the floor
-const BOOL_FIELDS = ["auto_mode", "nonstop", "voice", "fake_cat", "auto_recalibrate"];
+const BOOL_FIELDS = ["auto_mode", "nonstop", "quiet_hours", "daily_limit", "voice", "fake_cat", "auto_recalibrate"];
 let editing = null; // field the user is typing in: don't overwrite it from polling
 
 function showError(msg) {
@@ -135,6 +135,8 @@ function render(st) {
         if (f !== editing) $(f).value = st.settings[f];
     }
     for (const f of BOOL_FIELDS) $(f).checked = st.settings[f];
+    $("max_games_per_day").disabled = !st.settings.daily_limit;
+    for (const f of ["quiet_start", "quiet_end"]) $(f).disabled = !st.settings.quiet_hours;
 }
 
 function renderAim(st) {

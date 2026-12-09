@@ -28,7 +28,8 @@ class Settings(BaseModel):
     game_minutes: float = Field(5.0, ge=0.5, le=30)
     cooldown_minutes: float = Field(10.0, ge=0, le=24 * 60)
     lure_minutes: float = Field(2.0, ge=0.5, le=30, description="Play now with no cat in view: lure it this long")
-    max_games_per_day: int = Field(30, ge=0, le=500, description="0 = no limit")
+    daily_limit: bool = Field(True, description="Limit the number of automatic games a day")
+    max_games_per_day: int = Field(30, ge=0, le=500)
     nonstop: bool = Field(
         False,
         description="Non-stop play (for practising the game): plays whenever the cat is in view, "
@@ -51,6 +52,7 @@ class Settings(BaseModel):
         "A moment left out uses the built-in phrases for the language",
     )
     cat_name: str = Field("", max_length=40, description="The cat's name, as you call it (used in the voice)")
+    quiet_hours: bool = Field(True, description="No automatic games (or self-recalibration) during quiet hours")
     quiet_start: str = Field("23:00", pattern=r"^\d{2}:\d{2}$", description="No automatic games from...")
     quiet_end: str = Field("08:00", pattern=r"^\d{2}:\d{2}$", description="...until")
 

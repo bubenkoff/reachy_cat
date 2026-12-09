@@ -76,7 +76,7 @@ def test_game_ends_records_and_cooldown(store):
 
 
 def test_daily_limit(store):
-    s = Settings(max_games_per_day=1, cooldown_minutes=0)
+    s = Settings(max_games_per_day=1, cooldown_minutes=0)  # daily_limit is on by default
     store.record_game(NOON)
     game = Game(store, random.Random(1))
     run(game, s, 3)
@@ -163,7 +163,7 @@ def test_play_with_simulated_cat(store, seed):
 
 
 def test_nonstop_play_has_no_time_limit_rest_or_daily_limit(store):
-    s = Settings(game_minutes=0.5, nonstop=True, auto_mode=False, max_games_per_day=0, quiet_start="00:00", quiet_end="00:00")
+    s = Settings(game_minutes=0.5, nonstop=True, auto_mode=False, daily_limit=False, quiet_start="00:00", quiet_end="00:00")
     game = Game(store, random.Random(3))
     cmds = run(game, s, 120)  # four times the game length
     assert game.state == State.PLAYING
@@ -183,3 +183,10 @@ def test_manual_start_without_a_cat_plays_to_attract_one(store):
     assert len({tuple(np.round(c.dot_xy, 2)) for c in cmds if c.dot_xy is not None}) > 100  # and moves
     run(game, s, 40, start=100, cat_visible=False)
     assert game.state == State.WATCHING  # gave up: no cat came
+
+
+def test_quiet_hours_can_be_switched_off(store):
+    night = dt.datetime(2026, 12, 7, 23, 30)
+    game = Game(store, random.Random(1))
+    assert game.auto_start_blocker(Settings(), night) is not None
+    assert game.auto_start_blocker(Settings(quiet_hours=False), night) is None

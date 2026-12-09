@@ -44,11 +44,15 @@
                 <input type="checkbox" id="nonstop">
                 <span>Non-stop (practice): no time limit, no rest, no daily limit</span>
             </label>
+            <label class="toggle">
+                <input type="checkbox" id="quiet_hours">
+                <span>Quiet hours: no automatic games at night (the times below)</span>
+            </label>
             <div class="grid">
                 <label>Game length, min<input type="number" id="game_minutes" step="0.5" min="0.5" max="30"></label>
                 <label>Play now lures the cat for, min<input type="number" id="lure_minutes" step="0.5" min="0.5" max="30"></label>
                 <label>Rest between games, min<input type="number" id="cooldown_minutes" step="5" min="0"></label>
-                <label>Games per day (0 = no limit)<input type="number" id="max_games_per_day" step="1" min="0" max="500"></label>
+                <label><span class="check"><input type="checkbox" id="daily_limit"> At most, games a day</span><input type="number" id="max_games_per_day" step="1" min="1" max="500"></label>
                 <label>Quiet from<input type="time" id="quiet_start"></label>
                 <label>Quiet until<input type="time" id="quiet_end"></label>
             </div>
