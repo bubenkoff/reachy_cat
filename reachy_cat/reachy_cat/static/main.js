@@ -206,6 +206,24 @@ for (const f of BOOL_FIELDS) {
     $(f).addEventListener("change", () => save(f, $(f).checked));
 }
 const post = (path, body) => api(path, body || {}).then(poll).catch((e) => showError(e.message));
+for (const b of document.querySelectorAll("[data-sound]")) {
+    b.addEventListener("click", () => api("/api/talk/sound/" + b.dataset.sound, {}).catch((e) => showError(e.message)));
+}
+async function say() {
+    const text = $("say-text").value.trim();
+    if (!text) return;
+    $("say-btn").disabled = true;
+    $("say-info").textContent = "Saying…";
+    try {
+        await api("/api/talk/say", { text });
+        $("say-info").textContent = "Said: " + text;
+        $("say-text").value = "";
+        showError(null);
+    } catch (e) { $("say-info").textContent = ""; showError(e.message); }
+    $("say-btn").disabled = false;
+}
+$("say-btn").addEventListener("click", say);
+$("say-text").addEventListener("keydown", (ev) => { if (ev.key === "Enter") say(); });
 $("mount-btn").addEventListener("click", () => post("/api/laser/mount"));
 $("cal-btn").addEventListener("click", () => post("/api/laser/calibrate"));
 $("proc-stop").addEventListener("click", () => post("/api/laser/stop"));

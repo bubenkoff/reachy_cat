@@ -189,23 +189,14 @@ class Voice:
                         if loud.exists():
                             continue
                         if not raw.exists():
-                            key = self._key()
-                            if key is None:
+                            if not self.has_key:
                                 continue
-                            r = requests.post(
-                                TTS_URL,
-                                headers={"Authorization": f"Bearer {key}"},
-                                json={"model": TTS_MODEL, "voice": TTS_VOICE, "input": text,
-                                      "instructions": TTS_TONE.format(language=lang.strip()), "response_format": "wav"},
-                                timeout=30,
-                            )
-                            if r.status_code != 200:
-                                self.tts_error = f"OpenAI TTS {r.status_code}: {r.text[:200]}"
+                            try:
+                                self._tts(lang, text, raw)
+                            except RuntimeError as e:
+                                self.tts_error = str(e)
                                 log.warning("%s", self.tts_error)
                                 return
-                            tmp = raw.with_name(raw.name + ".tmp")
-                            tmp.write_bytes(r.content)
-                            tmp.replace(raw)
                         make_loud(raw, loud)
                 self.tts_error = None
                 log.info("Voice phrases ready (%s%s)", lang, ", OpenAI TTS" if self.has_key else "")
@@ -243,6 +234,47 @@ class Voice:
         if not all(out.values()):
             raise RuntimeError("The model's answer missed some moments; try again")
         return out
+
+    def _tts(self, lang: str, text: str, raw: Path) -> None:
+        key = self._key()
+        if key is None:
+            raise RuntimeError("No OpenAI key: add one under Voice & sounds")
+        r = requests.post(
+            TTS_URL,
+            headers={"Authorization": f"Bearer {key}"},
+            json={"model": TTS_MODEL, "voice": TTS_VOICE, "input": text,
+                  "instructions": TTS_TONE.format(language=lang.strip()), "response_format": "wav"},
+            timeout=30,
+        )
+        if r.status_code != 200:
+            raise RuntimeError(f"OpenAI TTS {r.status_code}: {r.text[:200]}")
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        tmp = raw.with_name(raw.name + ".tmp")
+        tmp.write_bytes(r.content)
+        tmp.replace(raw)
+
+    def speak(self, text: str, lang: str = "Ukrainian", volume: int = 100) -> None:
+        """Say the owner's own words now (typed on the page, e.g. from away over a VPN). Needs the key."""
+        text = text.strip()
+        if not text:
+            raise ValueError("Nothing to say")
+        raw, loud = self._cached(lang, text), self._loud(lang, text)
+        if not loud.exists():
+            if not raw.exists():
+                self._tts(lang, text, raw)
+            make_loud(raw, loud)
+        self._last = time.monotonic()
+        threading.Thread(target=self._play, args=(loud, volume), daemon=True, name="voice").start()
+
+    def play_sound(self, kind: str, volume: int = 100) -> None:
+        """Play one of the cat sounds now (a button on the page)."""
+        if kind not in cat_sounds.KINDS:
+            raise ValueError(f"Unknown sound {kind!r}")
+        if not self._sound_files:
+            self._sound_files = cat_sounds.make_all(self.cache_dir / "sounds")
+        self._last = time.monotonic()
+        path = self.rng.choice(self._sound_files[kind])
+        threading.Thread(target=self._play, args=(path, volume), daemon=True, name="voice").start()
 
     def say(self, cue: str, now: float | None = None, min_gap_s: float = 15.0, lang: str = "Ukrainian",
             name: str = "", custom: dict[str, list[str]] | None = None, volume: int = 100,

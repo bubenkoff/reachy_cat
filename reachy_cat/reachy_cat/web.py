@@ -30,6 +30,10 @@ class PhrasePrompt(BaseModel):
     prompt: str = Field("", max_length=500)
 
 
+class Message(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+
+
 class Tap(BaseModel):
     x: float = Field(ge=0, le=1)  # position on the live picture, 0..1 from the left
     y: float = Field(ge=0, le=1)  # 0..1 from the top
@@ -102,6 +106,27 @@ def register_routes(
         store.update_settings({"voice_phrases": new, "voice_prompt": body.prompt})
         _prepare_voice()
         return {"voice_phrases": new}
+
+    @app.post("/api/talk/say")
+    def talk_say(body: Message) -> dict[str, str]:
+        """The robot says the owner's typed words in the natural voice."""
+        if voice is None:
+            raise HTTPException(503, "voice unavailable")
+        try:
+            voice.speak(body.text, store.settings.voice_language, store.settings.voice_volume)
+        except (RuntimeError, ValueError) as e:
+            raise HTTPException(400, str(e)) from e
+        return {"status": "ok"}
+
+    @app.post("/api/talk/sound/{kind}")
+    def talk_sound(kind: str) -> dict[str, str]:
+        if voice is None:
+            raise HTTPException(503, "voice unavailable")
+        try:
+            voice.play_sound(kind, store.settings.voice_volume)
+        except ValueError as e:
+            raise HTTPException(404, str(e)) from e
+        return {"status": "ok"}
 
     def _prepare_voice() -> None:
         if voice is not None:

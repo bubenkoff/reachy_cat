@@ -47,3 +47,23 @@ def test_cat_sounds_are_made_and_played(tmp_path: Path, monkeypatch):
     assert v.say("chase", now=100.0, use_voice=False, use_sounds=True)
     assert played and played[-1].parent == tmp_path / "s"
     assert not v.say("chase", now=200.0, use_voice=False, use_sounds=False)
+
+
+def test_owner_can_play_a_sound_and_say_words(tmp_path: Path, monkeypatch):
+    import pytest
+
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    played = []
+    v = Voice(tmp_path / "openai_key", cache_dir=tmp_path / "cache")
+    v._play = lambda path, volume=100: played.append(path)  # type: ignore[method-assign]
+    monkeypatch.setattr("threading.Thread", lambda target, args, **kw: type("T", (), {"start": lambda self: target(*args)})())
+    v.play_sound("bell")
+    assert played and played[-1].name.startswith("bell_")
+    with pytest.raises(ValueError):
+        v.play_sound("dog")
+    with pytest.raises(RuntimeError):  # no key
+        v.speak("Фенька, я скоро буду")
+    monkeypatch.setattr("reachy_cat.voice.make_loud", lambda src, dst: __import__("shutil").copy(src, dst))  # soundfile is robot-only
+    monkeypatch.setattr(v, "_tts", lambda lang, text, raw: raw.parent.mkdir(parents=True, exist_ok=True) or __import__("shutil").copy(played[-1], raw))
+    v.speak("Фенька, я скоро буду")
+    assert played[-1].name.endswith(".loud.wav")

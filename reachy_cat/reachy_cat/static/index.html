@@ -35,6 +35,23 @@
         </section>
 
         <section class="card">
+            <h2 class="card-title"><span>📣 Call the cat</span></h2>
+            <div class="sound-buttons">
+                <button data-sound="pspsps">Pss-pss</button>
+                <button data-sound="chirp">🐦 Chirp</button>
+                <button data-sound="trill">🐦 Trill</button>
+                <button data-sound="squeak">🐭 Squeak</button>
+                <button data-sound="rustle">📄 Rustle</button>
+                <button data-sound="bell">🔔 Bell</button>
+            </div>
+            <div class="inline">
+                <input type="text" id="say-text" maxlength="300" placeholder="Type, and the robot says it (needs the OpenAI key)">
+                <button id="say-btn" class="primary">Say</button>
+            </div>
+            <p id="say-info" class="muted"></p>
+        </section>
+
+        <section class="card">
             <h2 class="card-title"><span>🎮 Games</span><span id="games-summary" class="sum"></span></h2>
             <label class="toggle">
                 <input type="checkbox" id="auto_mode">
