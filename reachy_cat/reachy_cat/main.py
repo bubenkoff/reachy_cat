@@ -19,6 +19,31 @@ import time
 
 import numpy as np
 from reachy_mini import ReachyMini, ReachyMiniApp
+
+
+def _trust_internal_names() -> None:
+    """Let the page open as ``<host>.internal`` (a home router's DNS name, reachable over a VPN), not only ``.local``.
+
+    The SDK's guard against DNS rebinding accepts IPs and ``.local`` because those can never be a public
+    attacker's name. ``.internal`` is reserved by ICANN for private use and is never delegated either, so the
+    same reasoning holds. Only this app's page is affected; the daemon keeps its own check.
+    """
+    try:
+        from reachy_mini.daemon.app import middleware
+    except ImportError:
+        return
+    original = middleware._is_local_name
+    if getattr(original, "_reachy_cat", False):
+        return
+
+    def is_local_name(host: str) -> bool:
+        return original(host) or host.lower().rstrip(".").endswith(".internal")
+
+    is_local_name._reachy_cat = True  # type: ignore[attr-defined]
+    middleware._is_local_name = is_local_name
+
+
+_trust_internal_names()
 from reachy_mini.utils import create_head_pose
 
 from .calibration import AimMonitor, ProcedureRunner
