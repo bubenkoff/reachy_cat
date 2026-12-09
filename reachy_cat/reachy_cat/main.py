@@ -30,7 +30,8 @@ from .web import register_routes
 log = logging.getLogger(__name__)
 
 LOOP_HZ = 50.0
-MAX_HEAD_SPEED_DPS = 150.0  # head angle slew limit (degrees per second)
+MAX_HEAD_SPEED_DPS = 120.0  # head speed limit (degrees per second)
+MAX_HEAD_ACCEL_DPS2 = 500.0  # and acceleration limit: smooth starts and stops keep the springy antennas calm
 SETTLED_DEG = 3.0
 ARRIVED_DEG = 1.0  # measured head within this of the commanded pose = it has physically arrived
 SETTLE_HOLD_S = 0.6  # the laser comes (back) on only after the head has been still this long (>= picture delay + a frame)
@@ -38,6 +39,18 @@ ANTENNA_PRESS_RAD = 0.6  # pushed this far from the commanded position (sustaine
 ANTENNA_PRESS_S = 0.3
 ANTENNA_DEBOUNCE_S = 2.0
 AUTO_RECAL_QUIET_S = 60.0  # automatic recalibration only when no cat/person was seen this long
+
+
+def smooth_step(pos: float, vel: float, target: float, dt_s: float) -> tuple[float, float]:
+    """One control tick toward ``target``: at most MAX_HEAD_SPEED_DPS, accelerating and braking at
+    MAX_HEAD_ACCEL_DPS2 so it arrives without overshoot."""
+    err = target - pos
+    want = float(np.sign(err)) * min(MAX_HEAD_SPEED_DPS, (2 * MAX_HEAD_ACCEL_DPS2 * abs(err)) ** 0.5)
+    vel += float(np.clip(want - vel, -MAX_HEAD_ACCEL_DPS2 * dt_s, MAX_HEAD_ACCEL_DPS2 * dt_s))
+    step = vel * dt_s
+    if abs(step) >= abs(err) and np.sign(step) == np.sign(err):
+        return target, 0.0
+    return pos + step, vel
 
 
 class ReachyCat(ReachyMiniApp):
@@ -64,6 +77,7 @@ class ReachyCat(ReachyMiniApp):
         except Exception as e:  # e.g. a slow simulator; the control loop takes over anyway
             log.warning("wake_up did not finish: %s", e)
         yaw = pitch = 0.0
+        yaw_v = pitch_v = 0.0
         settled_since: float | None = None
         laser_was_on = False
         last_cmd_antennas = (0.0, 0.0)
@@ -98,10 +112,9 @@ class ReachyCat(ReachyMiniApp):
                     st = game.status
                     text = st.state + (f" / {st.mode}" if st.mode else "")
 
-                # Slew-limit the head so motion stays smooth even when the target jumps.
-                max_step = MAX_HEAD_SPEED_DPS * period
-                yaw += float(np.clip(target_yaw - yaw, -max_step, max_step))
-                pitch += float(np.clip(target_pitch - pitch, -max_step, max_step))
+                # Speed- and acceleration-limited head motion, so it stays smooth even when the target jumps.
+                yaw, yaw_v = smooth_step(yaw, yaw_v, target_yaw, period)
+                pitch, pitch_v = smooth_step(pitch, pitch_v, target_pitch, period)
                 head_cmd = create_head_pose(yaw=yaw, pitch=pitch, degrees=True)
                 settled = abs(target_yaw - yaw) < SETTLED_DEG and abs(target_pitch - pitch) < SETTLED_DEG
                 if settled and step is None and not laser_was_on:

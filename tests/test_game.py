@@ -172,5 +172,7 @@ def test_nonstop_play_has_no_time_limit_rest_or_daily_limit(store):
     game = Game(store, random.Random(3))
     cmds = run(game, s, 120)  # four times the game length
     assert game.state == State.PLAYING
+    assert sum(c.mode == Mode.LAND for c in cmds[-1000:]) == 0  # never stuck in the finale
+    assert sum(c.laser_on for c in cmds[-1000:]) > 300  # still playing with the laser
     assert all(c.antennas == (0.0, 0.0) for c in cmds)
     assert game.auto_start_blocker(s, NOON) is None

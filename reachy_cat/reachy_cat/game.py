@@ -31,6 +31,7 @@ Vec = npt.NDArray[np.float64]
 
 CAT_FRESH_S = 0.7  # laser may be on only if the cat was seen this recently
 CAT_LOST_END_S = 10.0  # end the game if the cat is gone this long
+CAT_WAIT_S = 1.5  # cat out of view this long: hold the head still (no pointless motion) until it's back
 SPOT_CONFIRM_S = 1.0  # the cat must be seen this long before a game starts
 MANUAL_START_WAIT_S = 30.0  # a manual start waits this long for the cat to show up
 MIN_GAME_TO_COUNT_S = 20.0
@@ -348,8 +349,14 @@ class Game:
             self._end_game(wall, now)
             return self._watch(now, wall, cat if cat_fresh else None, s)
 
+        if not cat_fresh and now - p.last_cat_seen > CAT_WAIT_S:
+            p.mode_until += self._dt  # the current move resumes when the cat is back
+            yaw, pitch = aiming.aim(self.laser_model(s), p.dot, s.floor_z, s.laser_yaw_offset_deg, s.laser_pitch_offset_deg)
+            self.laser_off_reason = "cat not in view: waiting"
+            return Command(yaw, pitch, (0.0, 0.0), False, p.dot.copy(), State.PLAYING, p.mode)
+
         cat_xy = cat.xy if cat is not None else p.dot
-        if now >= p.ends - LAND_S and p.mode != Mode.LAND:
+        if not s.nonstop and now >= p.ends - LAND_S and p.mode != Mode.LAND:
             self._set_mode(Mode.LAND, now, cat_xy, s)
         elif cat_fresh and p.mode not in (Mode.FLEE, Mode.LAND, Mode.HIDE):
             too_close = np.linalg.norm(p.dot - cat_xy) < s.dot_near_m * FLEE_AT
