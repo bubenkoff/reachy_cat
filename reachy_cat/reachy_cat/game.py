@@ -42,7 +42,8 @@ MAX_PITCH_DEG = 35.0  # head never looks down more steeply than this
 # cat's direction or the cat leaves the picture (and the laser goes off).
 VIEW_CONE_DEG = 25.0
 LURE_CONE_DEG = 40.0  # wider fallback, to lure the cat back out when it sits close to the robot
-KEEP_CONE_DEG = 55.0  # a lit dot stays lit up to this far from the cat's direction (the camera sees +-44 deg)
+KEEP_CONE_DEG = 75.0  # a dot may be lit up to this far from the cat's direction (to the side when the cat is close)
+SIDE_CONE_DEG = 70.0  # last resort before hiding: a spot well to the cat's side
 MIN_DOT_RANGE_M = 0.5  # waypoints stay this far from the robot, so the cat doesn't pounce onto it
 # Distances from the cat, as fractions of Settings.dot_near_m: waypoints are picked at >= 1.0,
 # the dot flees when the cat gets within FLEE_AT, the laser is cut within SAFE_MIN.
@@ -246,6 +247,11 @@ class Game:
         yaw = math.degrees(math.atan2(xy[1], xy[0]))
         return aiming.head_rotation(yaw, 0.0) @ self.laser_model(s).origin
 
+    def _beam_ok(self, dot: Vec, pitch: float, s: Settings) -> bool:
+        """The beam hits the floor at a reachable spot: not almost level, into the room."""
+        beam_down_deg = math.degrees(math.atan2(-s.floor_z, float(np.hypot(dot[0], dot[1]))))
+        return beam_down_deg >= s.min_pitch_deg and pitch <= MAX_PITCH_DEG + 5.0
+
     def _is_safe(self, xy: Vec, cat_xy: Vec, s: Settings, margin: float = 0.0) -> bool:
         return self._in_play_area(xy, s) and geometry.beam_is_safe(
             xy, cat_xy, s.floor_z, s.cat_radius_m + margin, s.cat_height_m, s.dot_near_m * SAFE_MIN + margin,
@@ -271,7 +277,7 @@ class Game:
         normal view cone has none, try the wider lure cone."""
         # Best: the whole way there keeps the beam clear of the cat, so the dot can stay lit.
         for path_safe in (True, False):
-            for cone in (VIEW_CONE_DEG, LURE_CONE_DEG):
+            for cone in (VIEW_CONE_DEG, LURE_CONE_DEG, SIDE_CONE_DEG):
                 found = self._pick_in_cone(cat_xy, from_xy, s, away_from, cone, path_safe)
                 if found is not None:
                     return found
@@ -314,8 +320,8 @@ class Game:
             p.waypoint = self._pick_waypoint(cat_xy, p.dot, s, away_from=cat_xy)
             if p.waypoint is None:  # cornered: escape anywhere good
                 p.waypoint = self._pick_waypoint(cat_xy, p.dot, s)
-            if p.waypoint is None:  # nowhere safe to go (cat too near the robot or out of range)
-                self._set_mode(Mode.HIDE, now, cat_xy, s)
+            if p.waypoint is None:  # nowhere better to go: stay and twitch
+                self._set_mode(Mode.WIGGLE, now, cat_xy, s)
                 return
             p.speed, p.mode_until = 1.3, now + 2.0
         elif mode == Mode.CREEP:
@@ -366,8 +372,9 @@ class Game:
         if not cat_fresh and now - p.last_cat_seen > CAT_WAIT_S:
             p.mode_until += self._dt  # the current move resumes when the cat is back
             yaw, pitch = aiming.aim(self.laser_model(s), p.dot, s.floor_z, s.laser_yaw_offset_deg, s.laser_pitch_offset_deg)
-            self.laser_off_reason = "cat not in view: waiting"
-            return Command(yaw, pitch, (0.0, 0.0), False, p.dot.copy(), State.PLAYING, p.mode)
+            on = self._beam_ok(p.dot, pitch, s)  # the dot stays lit where it is, for the cat to come back to
+            self.laser_off_reason = None if on else "dot out of reach"
+            return Command(yaw, pitch, (0.0, 0.0), on, p.dot.copy(), State.PLAYING, p.mode)
 
         cat_xy = cat.xy if cat is not None else p.dot
         if not s.nonstop and now >= p.ends - LAND_S and p.mode != Mode.LAND:
@@ -379,7 +386,7 @@ class Game:
             if too_close or nearly:
                 self._set_mode(Mode.FLEE, now, cat_xy, s)
                 if p.mode == Mode.FLEE:
-                    p.dark = unsafe  # unsafe: vanish and reappear where it lands; just close: run visibly
+                    p.dark = False  # the dot runs away visibly; it never vanishes
             elif not self._in_view(p.dot, cat_xy, LURE_CONE_DEG) and p.mode != Mode.DART:
                 self._set_mode(Mode.DART, now, cat_xy, s)  # cat walked off: come back to it
         if now >= p.mode_until and p.mode != Mode.LAND:
@@ -410,21 +417,10 @@ class Game:
             self.laser_model(s), p.dot, s.floor_z, s.laser_yaw_offset_deg, s.laser_pitch_offset_deg
         )
         beam_down_deg = math.degrees(math.atan2(-s.floor_z, float(np.hypot(p.dot[0], p.dot[1]))))
-        seen_within = CAT_KEEP_S if self._lit else CAT_FRESH_S
-        checks = (
-            (now - p.last_cat_seen <= seen_within, f"cat not seen in the last {seen_within} s"),
-            (p.mode != Mode.HIDE and not p.dark, "dot escaping out of sight (beam was near the cat)"),
-            (self._in_view(p.dot, cat_xy, KEEP_CONE_DEG if self._lit else LURE_CONE_DEG), "dot too far to the side of the cat"),
-            (beam_down_deg >= s.min_pitch_deg, "dot too far (beam too flat)"),
-            (pitch <= MAX_PITCH_DEG + 5.0, "dot too close to the robot"),
-            (self._is_safe(p.dot, cat_xy, s), "beam would pass near the cat"),
-        )
-        self.laser_off_reason = next((why for ok, why in checks if not ok), None)
-        ok = self.laser_off_reason is None
-        self._ok_since = (self._ok_since if self._ok_since is not None else now) if ok else None
-        if ok and not self._lit and now - self._ok_since < LIGHT_UP_AFTER_S:
-            self.laser_off_reason = "about to appear"
-        laser_on = self._lit = self.laser_off_reason is None
+        # Lit for the whole game (the owner's choice: a steady dot is what interests the cat). The dot's path
+        # still keeps away from the cat, but nothing switches it off except a beam that would leave the floor.
+        laser_on = self._lit = self._beam_ok(p.dot, pitch, s)
+        self.laser_off_reason = None if laser_on else "dot out of reach (beam too flat or too steep)"
         return Command(yaw, pitch, (0.0, 0.0), laser_on, p.dot.copy(), State.PLAYING, p.mode)
 
     # --- status ---

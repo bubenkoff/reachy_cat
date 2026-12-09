@@ -54,11 +54,13 @@ clear (can be switched off). Calibrate again after changing the robot's height (
 
 ## Safety
 
-- The laser is on only while a game runs **and** the cat was seen in the last 1.5 s.
-- The dot is always aimed at the floor, at least 10° below horizontal, and never closer than
-  ~30 cm to the cat. The app checks every beam so it never passes over the cat's head (cats are
-  modelled as a 25 cm × 40 cm cylinder), and keeps the dot at least 50 cm from the robot so the
-  cat doesn't pounce at it.
+- The laser is lit for the whole game, so the cat sees a steady dot. It goes off when the game
+  ends (no cat seen for 15 s) and whenever the beam would not hit the floor.
+- The dot is always aimed at the floor, at least 10° below horizontal, and the measured head must be
+  tilted down and on aim. The dot's path keeps ~30 cm from the cat and away from the beam passing
+  over its head (cats are modelled as a 25 cm × 40 cm cylinder), but by the owner's choice that no
+  longer switches the laser off. The dot stays at least 50 cm from the robot so the cat doesn't
+  pounce at it.
 - The laser's brightness is capped at 20% duty (about 1 mW average), and the board switches the
   laser off on its own if the robot stops talking to it for half a second.
 - Still: never let anyone look into the laser, and end every session by letting the cat "catch"
