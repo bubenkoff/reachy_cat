@@ -36,6 +36,7 @@ PREVIEW_HZ = 5.0
 PREVIEW_WIDTH = 640
 SIM_FPS = 15.0
 HAZARD_S = 1.5  # a cat/person seen this recently pauses laser procedures
+PLAY_AREA_M = 3.0  # a "cat" farther than this on the floor is on furniture or a false detection: not for play
 
 
 @dataclass
@@ -272,6 +273,8 @@ class Perception:
         self._last_cat_t = now
         best = cats[0]
         xy = geometry.pixel_to_floor(*best.bottom_center, cam, pose, floor_z)
+        if xy is not None and float(np.hypot(*xy)) > PLAY_AREA_M:
+            xy = None
         with self._lock:
             self._det = best
             if xy is not None:

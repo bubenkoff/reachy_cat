@@ -29,7 +29,7 @@ from .config import Settings, Store, in_quiet_hours
 
 Vec = npt.NDArray[np.float64]
 
-CAT_FRESH_S = 0.7  # laser may be on only if the cat was seen this recently
+CAT_FRESH_S = 1.5  # laser may be on only if the cat was seen this recently (the robot detects ~3-5 times/s)
 CAT_LOST_END_S = 10.0  # end the game if the cat is gone this long
 CAT_WAIT_S = 1.5  # cat out of view this long: hold the head still (no pointless motion) until it's back
 SPOT_CONFIRM_S = 1.0  # the cat must be seen this long before a game starts
@@ -396,7 +396,7 @@ class Game:
         )
         beam_down_deg = math.degrees(math.atan2(-s.floor_z, float(np.hypot(p.dot[0], p.dot[1]))))
         checks = (
-            (cat_fresh, "cat not seen in the last 0.7 s"),
+            (cat_fresh, f"cat not seen in the last {CAT_FRESH_S} s"),
             (p.mode != Mode.HIDE and not p.dark, "dot hiding (part of the game)"),
             (beam_down_deg >= s.min_pitch_deg, "dot too far (beam too flat)"),
             (pitch <= MAX_PITCH_DEG + 5.0, "dot too close to the robot"),

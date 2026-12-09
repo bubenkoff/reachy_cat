@@ -7,6 +7,8 @@ reduced to the classes we need (cat; person for laser safety). Small (3.8 MB) an
 
 from __future__ import annotations
 
+import logging
+
 from dataclasses import dataclass
 
 import cv2
@@ -54,14 +56,29 @@ def download_model() -> str:
     return hf_hub_download(MODEL_REPO, MODEL_FILE, revision=MODEL_REVISION)
 
 
+log = logging.getLogger(__name__)
+
+
 class CatDetector:
     """Finds cats in BGR images."""
 
     def __init__(self, model_path: str | None = None, score_threshold: float = 0.35, nms_threshold: float = 0.6):
         self.score_threshold = score_threshold
         self.nms_threshold = nms_threshold
-        self.net = cv2.dnn.readNet(model_path or download_model())
-        self._out_names = self.net.getUnconnectedOutLayersNames()
+        path = model_path or download_model()
+        self._ort = None
+        try:  # onnxruntime is ~1.7x faster than OpenCV DNN on the robot's Raspberry Pi CM4
+            import onnxruntime as ort
+
+            opts = ort.SessionOptions()
+            opts.intra_op_num_threads = 2  # the robot's other processes keep the CPU busy; more threads was slower
+            opts.log_severity_level = 3
+            self._ort = ort.InferenceSession(path, opts, providers=["CPUExecutionProvider"])
+            self._ort_input = self._ort.get_inputs()[0].name
+        except Exception as e:  # not installed: OpenCV DNN works everywhere
+            log.info("onnxruntime unavailable (%s); using OpenCV DNN", e)
+            self.net = cv2.dnn.readNet(path)
+            self._out_names = self.net.getUnconnectedOutLayersNames()
         self._anchors = []
         for stride in STRIDES:
             n = INPUT_SIZE // stride
@@ -81,13 +98,20 @@ class CatDetector:
             resized, top, INPUT_SIZE - nh - top, left, INPUT_SIZE - nw - left, cv2.BORDER_CONSTANT, value=0
         )
         blob = cv2.dnn.blobFromImage((boxed.astype(np.float32) - MEAN) / STD)
-        self.net.setInput(blob)
-        outs = self.net.forward(self._out_names)
+        outs = self._infer(blob)
 
         result: list[Detection] = []
         for cls in classes:
             result += self._decode(outs, cls, scale, top, left, w, h)
         return sorted(result, key=lambda d: d.score, reverse=True)
+
+    def _infer(self, blob):  # type: ignore[no-untyped-def]
+        """Raw outputs ordered per stride (8, 16, 32): class scores (…, 80), then box distributions (…, 32)."""
+        if self._ort is None:
+            self.net.setInput(blob)
+            return self.net.forward(self._out_names)
+        outs = self._ort.run(None, {self._ort_input: blob})
+        return sorted(outs, key=lambda o: (-o.shape[1], -o.shape[2]))
 
     def _decode(self, outs, cls: int, scale: float, top: int, left: int, w: int, h: int) -> list[Detection]:  # type: ignore[no-untyped-def]
         boxes, scores = [], []

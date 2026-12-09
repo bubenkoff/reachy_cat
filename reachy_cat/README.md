@@ -54,7 +54,7 @@ clear (can be switched off). Calibrate again after changing the robot's height (
 
 ## Safety
 
-- The laser is on only while a game runs **and** the cat was seen in the last 0.7 s.
+- The laser is on only while a game runs **and** the cat was seen in the last 1.5 s.
 - The dot is always aimed at the floor, at least 10° below horizontal, and never closer than
   ~30 cm to the cat. The app checks every beam so it never passes over the cat's head (cats are
   modelled as a 25 cm × 40 cm cylinder), and keeps the dot at least 50 cm from the robot so the
