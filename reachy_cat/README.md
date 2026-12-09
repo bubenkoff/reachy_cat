@@ -5,6 +5,7 @@ colorFrom: yellow
 colorTo: red
 sdk: static
 pinned: false
+license: mit
 short_description: Reachy Mini plays laser-dot games with your cat, by itself
 tags:
  - reachy_mini
@@ -96,4 +97,4 @@ run. The built-in voice phrases are AI-generated (OpenAI text-to-speech).
 
 ## License
 
-[Apache 2.0](LICENSE)
+[MIT](LICENSE)

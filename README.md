@@ -90,4 +90,4 @@ run. The built-in voice phrases are AI-generated (OpenAI text-to-speech).
 
 ## License
 
-[Apache 2.0](LICENSE)
+[MIT](LICENSE)
