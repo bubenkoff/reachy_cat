@@ -168,6 +168,9 @@ class Game:
             self._manual_start_until = None
         if cat is None:
             self._spotted_since = None
+            if not s.auto_mode and self._manual_start_until is None:
+                # Not looking for a game: hold still, looking a little down.
+                return Command(0.0, max(s.min_pitch_deg, 15.0), (0.0, 0.0), False, None, State.WATCHING)
             yaw = 0.7 * s.max_yaw_deg * math.sin(2 * math.pi * now / 24.0)
             pitch = max(s.min_pitch_deg, 15.0) + 2.0 * math.sin(2 * math.pi * now / 5.0)
             a = 0.15 * math.sin(2 * math.pi * now / 4.0)
