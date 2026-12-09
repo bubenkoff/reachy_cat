@@ -45,10 +45,10 @@
                 <span>Non-stop (practice): no time limit, no rest, no daily limit</span>
             </label>
             <div class="grid">
-                <label>Game length, min<input type="number" id="game_minutes" step="0.5" min="0.5" max="15"></label>
+                <label>Game length, min<input type="number" id="game_minutes" step="0.5" min="0.5" max="30"></label>
                 <label>Play now lures the cat for, min<input type="number" id="lure_minutes" step="0.5" min="0.5" max="30"></label>
                 <label>Rest between games, min<input type="number" id="cooldown_minutes" step="5" min="0"></label>
-                <label>Games per day<input type="number" id="max_games_per_day" step="1" min="0" max="50"></label>
+                <label>Games per day (0 = no limit)<input type="number" id="max_games_per_day" step="1" min="0" max="500"></label>
                 <label>Quiet from<input type="time" id="quiet_start"></label>
                 <label>Quiet until<input type="time" id="quiet_end"></label>
             </div>

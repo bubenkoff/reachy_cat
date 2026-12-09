@@ -25,10 +25,10 @@ class Settings(BaseModel):
     """Everything the phone UI can change."""
 
     auto_mode: bool = Field(True, description="Start games by itself when the cat shows up")
-    game_minutes: float = Field(4.0, ge=0.5, le=15)
-    cooldown_minutes: float = Field(30.0, ge=0, le=24 * 60)
+    game_minutes: float = Field(5.0, ge=0.5, le=30)
+    cooldown_minutes: float = Field(10.0, ge=0, le=24 * 60)
     lure_minutes: float = Field(2.0, ge=0.5, le=30, description="Play now with no cat in view: lure it this long")
-    max_games_per_day: int = Field(6, ge=0, le=50)
+    max_games_per_day: int = Field(30, ge=0, le=500, description="0 = no limit")
     nonstop: bool = Field(
         False,
         description="Non-stop play (for practising the game): plays whenever the cat is in view, "

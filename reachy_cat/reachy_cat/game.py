@@ -183,7 +183,7 @@ class Game:
             return None
         if not s.auto_mode:
             return "auto mode is off"
-        if self.store.games_today(wall) >= s.max_games_per_day:
+        if s.max_games_per_day and self.store.games_today(wall) >= s.max_games_per_day:
             return "daily limit reached"
         ready_at = self.store.play_log.last_game_end + s.cooldown_minutes * 60
         if wall.timestamp() < ready_at:
