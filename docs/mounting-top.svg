@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 960" width="780" height="960" font-family="-apple-system, Segoe UI, Roboto, sans-serif" font-size="13">
+<rect width="780" height="960" fill="#fffdf9"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2b2118"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e0322b"/></marker></defs>
+<text x="20" y="30" font-size="18" font-weight="700" fill="#2b2118">Laser on top of the head (as in the video)</text>
+<text x="20.0" y="62.0" text-anchor="start" fill="#2b2118" font-weight="700">SIDE VIEW (robot looks to the right)</text>
+<rect x="71.6" y="103.2" width="331.2" height="299.2" rx="89.6" fill="#f3ede4" stroke="#2b2118" stroke-width="1.5"/>
+<rect x="396.8" y="207.2" width="6" height="89.6" fill="#2b2118" opacity="0.8"/>
+<text x="410.8" y="200.8" text-anchor="start" fill="#7a6d5d" font-weight="400">glasses + camera</text>
+<line x1="402.8" y1="252.0" x2="552.8" y2="252.0" stroke="#7a6d5d" stroke-width="0.8" stroke-dasharray="3 3"/>
+<text x="552.8" y="268.0" text-anchor="end" fill="#7a6d5d" font-weight="400">camera looks this way</text>
+<rect x="270.0" y="77.6" width="102.4" height="25.6" rx="3" fill="#3d6fb6" opacity="0.92"/>
+<text x="321.2" y="95.4" text-anchor="middle" fill="#fff" font-weight="700">LASER</text>
+<circle cx="368.4" cy="90.4" r="3.5" fill="#fff"/>
+<line x1="372.4" y1="90.4" x2="542.8" y2="90.4" stroke="#e0322b" stroke-width="2" marker-end="url(#r)"/>
+<text x="542.8" y="82.4" text-anchor="end" fill="#e0322b" font-weight="700">beam</text>
+<line x1="372.4" y1="77.6" x2="372.4" y2="43.6" stroke="#7a6d5d" stroke-width="0.8" stroke-dasharray="3 3"/>
+<line x1="402.8" y1="103.2" x2="402.8" y2="43.6" stroke="#7a6d5d" stroke-width="0.8" stroke-dasharray="3 3"/>
+<line x1="372.4" y1="49.6" x2="402.8" y2="49.6" stroke="#2b2118" stroke-width="1" marker-start="url(#a)" marker-end="url(#a)"/><text x="387.6" y="41.6" text-anchor="middle" fill="#2b2118">9.5</text>
+<line x1="270.0" y1="77.6" x2="270.0" y2="43.6" stroke="#7a6d5d" stroke-width="0.8" stroke-dasharray="3 3"/>
+<line x1="270.0" y1="49.6" x2="372.4" y2="49.6" stroke="#2b2118" stroke-width="1" marker-start="url(#a)" marker-end="url(#a)"/><text x="321.2" y="41.6" text-anchor="middle" fill="#2b2118">32 mm</text>
+<line x1="256.0" y1="103.2" x2="256.0" y2="77.6" stroke="#2b2118" stroke-width="1" marker-start="url(#a)" marker-end="url(#a)"/><text x="248.0" y="94.4" text-anchor="end" fill="#2b2118">8</text>
+<line x1="270.0" y1="103.2" x2="270.0" y2="400.4" stroke="#7a6d5d" stroke-width="0.8" stroke-dasharray="3 3"/>
+<text x="274.0" y="396.4" text-anchor="start" fill="#7a6d5d" font-weight="400">head centre: the back end goes here</text>
+<text x="186.8" y="125.2" text-anchor="start" fill="#7a6d5d" font-weight="400">microphone grille under the back half (fine: the app doesn't listen)</text>
+<text x="20.0" y="520.0" text-anchor="start" fill="#2b2118" font-weight="700">TOP VIEW</text>
+<rect x="176.0" y="550.0" width="207.0" height="300.0" rx="80.0" fill="#f3ede4" stroke="#2b2118" stroke-width="1.5"/>
+<rect x="377.0" y="604.0" width="6" height="192.0" fill="#2b2118" opacity="0.8"/>
+<text x="391.0" y="600.0" text-anchor="start" fill="#7a6d5d" font-weight="400">front (glasses)</text>
+<line x1="166.0" y1="700.0" x2="533.0" y2="700.0" stroke="#7a6d5d" stroke-width="0.8" stroke-dasharray="3 3"/>
+<text x="164.0" y="704.0" text-anchor="end" fill="#7a6d5d" font-weight="400">centre line</text>
+<rect x="300.0" y="676.0" width="64.0" height="48.0" rx="3" fill="#3d6fb6" opacity="0.92"/>
+<line x1="364.0" y1="700.0" x2="523.0" y2="700.0" stroke="#e0322b" stroke-width="2" marker-end="url(#r)"/>
+<text x="332.0" y="705.0" text-anchor="middle" fill="#fff" font-weight="700">LASER</text>
+<line x1="206.0" y1="550.0" x2="206.0" y2="850.0" stroke="#2b2118" stroke-width="1" marker-start="url(#a)" marker-end="url(#a)"/><text x="212.0" y="660.0" text-anchor="start" fill="#2b2118">150 mm</text>
+<line x1="290.0" y1="676.0" x2="290.0" y2="724.0" stroke="#2b2118" stroke-width="1" marker-start="url(#a)" marker-end="url(#a)"/><text x="284.0" y="704.0" text-anchor="end" fill="#2b2118">24</text>
+<text x="391.0" y="728.0" text-anchor="start" fill="#7a6d5d" font-weight="400">centred left-right</text>
+<text x="20.0" y="880.0" text-anchor="start" fill="#2b2118" font-weight="400">Lens end forward, flat 32 × 24 mm face down, Grove socket to the back.</text>
+<text x="20.0" y="898.0" text-anchor="start" fill="#2b2118" font-weight="400">The top slopes down a little towards the front: if the beam points too low, put a thin</text>
+<text x="20.0" y="916.0" text-anchor="start" fill="#2b2118" font-weight="400">shim under the front end. The mounting helper and calibration take care of the rest.</text>
+<text x="20.0" y="942.0" text-anchor="start" fill="#7a6d5d" font-weight="400">Dimensions in mm, from Reachy Mini's 3D model. The back of the head is simplified.</text>
+</svg>

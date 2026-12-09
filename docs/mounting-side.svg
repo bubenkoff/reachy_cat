@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 960" width="780" height="960" font-family="-apple-system, Segoe UI, Roboto, sans-serif" font-size="13">
+<rect width="780" height="960" fill="#fffdf9"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2b2118"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e0322b"/></marker></defs>
+<text x="20" y="30" font-size="18" font-weight="700" fill="#2b2118">Laser on the side of the head</text>
+<text x="20.0" y="62.0" text-anchor="start" fill="#2b2118" font-weight="700">SIDE VIEW (robot looks to the right)</text>
+<rect x="71.6" y="103.2" width="331.2" height="299.2" rx="89.6" fill="#f3ede4" stroke="#2b2118" stroke-width="1.5"/>
+<rect x="396.8" y="207.2" width="6" height="89.6" fill="#2b2118" opacity="0.8"/>
+<text x="410.8" y="200.8" text-anchor="start" fill="#7a6d5d" font-weight="400">glasses + camera</text>
+<line x1="402.8" y1="252.0" x2="552.8" y2="252.0" stroke="#7a6d5d" stroke-width="0.8" stroke-dasharray="3 3"/>
+<text x="552.8" y="268.0" text-anchor="end" fill="#7a6d5d" font-weight="400">camera looks this way</text>
+<rect x="257.2" y="213.6" width="102.4" height="76.8" rx="3" fill="#3d6fb6" opacity="0.92"/>
+<text x="308.4" y="257.0" text-anchor="middle" fill="#fff" font-weight="700">LASER</text>
+<circle cx="355.6" cy="252.0" r="3.5" fill="#fff"/>
+<line x1="359.6" y1="252.0" x2="542.8" y2="252.0" stroke="#e0322b" stroke-width="2" marker-end="url(#r)"/>
+<text x="542.8" y="244.0" text-anchor="end" fill="#e0322b" font-weight="700">beam</text>
+<line x1="359.6" y1="290.4" x2="359.6" y2="432.4" stroke="#7a6d5d" stroke-width="0.8" stroke-dasharray="3 3"/>
+<line x1="402.8" y1="402.4" x2="402.8" y2="432.4" stroke="#7a6d5d" stroke-width="0.8" stroke-dasharray="3 3"/>
+<line x1="359.6" y1="426.4" x2="402.8" y2="426.4" stroke="#2b2118" stroke-width="1" marker-start="url(#a)" marker-end="url(#a)"/><text x="381.2" y="442.4" text-anchor="middle" fill="#2b2118">13.5</text>
+<line x1="257.2" y1="290.4" x2="257.2" y2="432.4" stroke="#7a6d5d" stroke-width="0.8" stroke-dasharray="3 3"/>
+<line x1="257.2" y1="426.4" x2="359.6" y2="426.4" stroke="#2b2118" stroke-width="1" marker-start="url(#a)" marker-end="url(#a)"/><text x="308.4" y="442.4" text-anchor="middle" fill="#2b2118">32 mm</text>
+<line x1="257.2" y1="252.0" x2="81.6" y2="252.0" stroke="#7a6d5d" stroke-width="0.8" stroke-dasharray="3 3"/>
+<line x1="95.6" y1="103.2" x2="95.6" y2="252.0" stroke="#2b2118" stroke-width="1" marker-start="url(#a)" marker-end="url(#a)"/><text x="101.6" y="181.6" text-anchor="start" fill="#2b2118">46.5</text>
+<line x1="95.6" y1="252.0" x2="95.6" y2="402.4" stroke="#2b2118" stroke-width="1" marker-start="url(#a)" marker-end="url(#a)"/><text x="101.6" y="331.2" text-anchor="start" fill="#2b2118">47</text>
+<line x1="245.2" y1="213.6" x2="245.2" y2="290.4" stroke="#2b2118" stroke-width="1" marker-start="url(#a)" marker-end="url(#a)"/><text x="239.2" y="256.0" text-anchor="end" fill="#2b2118">24</text>
+<text x="20.0" y="520.0" text-anchor="start" fill="#2b2118" font-weight="700">TOP VIEW</text>
+<rect x="176.0" y="550.0" width="207.0" height="300.0" rx="80.0" fill="#f3ede4" stroke="#2b2118" stroke-width="1.5"/>
+<rect x="377.0" y="604.0" width="6" height="192.0" fill="#2b2118" opacity="0.8"/>
+<text x="391.0" y="600.0" text-anchor="start" fill="#7a6d5d" font-weight="400">front (glasses)</text>
+<line x1="166.0" y1="700.0" x2="533.0" y2="700.0" stroke="#7a6d5d" stroke-width="0.8" stroke-dasharray="3 3"/>
+<text x="164.0" y="704.0" text-anchor="end" fill="#7a6d5d" font-weight="400">centre line</text>
+<rect x="292.0" y="534.0" width="64.0" height="16.0" rx="3" fill="#3d6fb6" opacity="0.92"/>
+<line x1="356.0" y1="542.0" x2="523.0" y2="542.0" stroke="#e0322b" stroke-width="2" marker-end="url(#r)"/>
+<line x1="206.0" y1="550.0" x2="206.0" y2="850.0" stroke="#2b2118" stroke-width="1" marker-start="url(#a)" marker-end="url(#a)"/><text x="212.0" y="660.0" text-anchor="start" fill="#2b2118">150 mm</text>
+<line x1="282.0" y1="550.0" x2="282.0" y2="534.0" stroke="#2b2118" stroke-width="1" marker-start="url(#a)" marker-end="url(#a)"/><text x="276.0" y="546.0" text-anchor="end" fill="#2b2118">8</text>
+<text x="391.0" y="532.0" text-anchor="start" fill="#7a6d5d" font-weight="400">robot's left side (your right when facing it)</text>
+<text x="20.0" y="880.0" text-anchor="start" fill="#2b2118" font-weight="400">Flat 32 × 24 mm face against the head, lens end forward, Grove socket to the back.</text>
+<text x="20.0" y="898.0" text-anchor="start" fill="#2b2118" font-weight="400">Centre line at the height of the eye centres. Either side works; set which in the app.</text>
+<text x="20.0" y="916.0" text-anchor="start" fill="#2b2118" font-weight="400">The mounting helper and calibration take care of the last millimetres.</text>
+<text x="20.0" y="942.0" text-anchor="start" fill="#7a6d5d" font-weight="400">Dimensions in mm, from Reachy Mini's 3D model. The back of the head is simplified.</text>
+</svg>

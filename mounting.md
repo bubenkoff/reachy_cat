@@ -4,7 +4,26 @@ Where the M5Stack Laser TX Unit goes, why it goes there, and how to fix it with 
 possible. The numbers come from Reachy Mini's own 3D model (the SDK's head meshes and robot
 description) and the unit's size (32 × 24 × 8 mm). Set them out with a ruler before you start.
 
-## The spot: flat on the side of the head, at eye height
+Two spots work: **on top of the head** (what the demo video uses) or **flat on its side**. Pick
+one, then tell the app which (*Robot & laser setup → Laser is mounted*).
+
+## Option 1: on top of the head
+
+![Laser on top of the head: side and top views with dimensions](docs/mounting-top.svg)
+
+- Lying flat, the 32 × 24 mm face down, **lens end forward**, Grove socket to the back.
+- **Centred left-right**, its long side along the head's centre line.
+- **Front to back**: the front (lens) end about **9.5 mm behind the front face**, so the back end
+  sits above the head's centre.
+- The top of the shell slopes down a little towards the front, and the microphone grille is under
+  the back half of the unit (Reachy Cat doesn't use the microphone). If the beam points too low,
+  slip a thin shim under the front end; the mounting helper shows when it's close enough.
+- Pros: nothing sticks out sideways, the cable runs straight down the back. Tested on the real
+  robot: calibrates to about 0.1 cm.
+
+## Option 2: flat on the side of the head, at eye height
+
+![Laser on the side of the head: side and top views with dimensions](docs/mounting-side.svg)
 
 ```
   SIDE VIEW (robot's left side; the robot looks to the right →)
@@ -55,7 +74,7 @@ description) and the unit's size (32 × 24 × 8 mm). Set them out with a ruler b
 | Place | Problem |
 |---|---|
 | **Side, at eye height (chosen)** | Flat enough for the whole unit. Beam parallel to the camera, about 8 cm to the side of it. Behind the camera's lens, so the unit never shows in the picture. |
-| Top of the head | The microphone cover is there (from 26 mm behind to 18 mm in front of the head's centre); only 16 mm of flat surface, and it slopes 12–14°. |
+| Top of the head | Works too (option 1, used in the video): the slope is small enough for the mounting helper and calibration to handle; a thin shim helps if the beam points too low. |
 | Front, near the camera | The glasses and the camera fill the front face; the unit would block the view or the eyes. |
 | Under the chin | Hits the body when the head looks down 35°, which the game does. |
 
@@ -103,10 +122,8 @@ back of the base (not the USB2 socket inside the head; see `wiring.md`). Small
 dabs of tape every few centimetres keep it flat; don't tape it across the seam between the head
 and the body.
 
-## Not yet checked on the real parts
+## Good to know
 
-- That the beam leaves from the lens end of the unit in line with its long edge. That's how
-  M5Stack's photos show it, but the unit hasn't arrived yet. If it's different, the rule stays the
-  same: beam forward, at eye height, unit flat on the side. The mounting helper shows how close it is.
-- The exact heights were taken from the 3D model. A real head can differ by a millimetre or two;
-  the mounting helper and calibration measure the real thing.
+- The beam leaves the lens end of the unit in line with its long edge.
+- The measurements come from the 3D model. A real head can differ by a millimetre or two; the
+  mounting helper and calibration measure the real thing.

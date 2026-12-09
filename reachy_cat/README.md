@@ -66,7 +66,8 @@ the same SKUs at electronics retailers (RobotShop, The Pi Hut, Mouser and others
    [firmware/atoms3_laser](https://github.com/bubenkoff/reachy_cat/blob/main/firmware/atoms3_laser/README.md). It keeps the laser off at power-up,
    limits its brightness to 20%, and switches it off by itself if the robot goes quiet.
 2. **Put the laser on the head**, lens forward: on top of the head (that's what the video shows)
-   or flat on its side ([mounting.md](https://github.com/bubenkoff/reachy_cat/blob/main/mounting.md) has the measurements). Leave the cable a loose
+   or flat on its side. Drawings with all measurements: [top](https://github.com/bubenkoff/reachy_cat/blob/main/docs/mounting-top.svg),
+   [side](https://github.com/bubenkoff/reachy_cat/blob/main/docs/mounting-side.svg); the full guide is [mounting.md](https://github.com/bubenkoff/reachy_cat/blob/main/mounting.md). Leave the cable a loose
    loop so the head can turn and tilt freely, and plug the AtomS3 Lite into the USB-C port in the
    robot's base.
 3. **Install the app** on the robot from this Space through the Reachy Mini dashboard, and start it.

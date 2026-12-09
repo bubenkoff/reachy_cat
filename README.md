@@ -53,7 +53,8 @@ the same SKUs at electronics retailers (RobotShop, The Pi Hut, Mouser and others
    [firmware/atoms3_laser](firmware/atoms3_laser/README.md). It keeps the laser off at power-up,
    limits its brightness to 20%, and switches it off by itself if the robot goes quiet.
 2. **Put the laser on the head**, lens forward: on top of the head (that's what the video shows)
-   or flat on its side ([mounting.md](mounting.md) has the measurements). Leave the cable a loose
+   or flat on its side. Drawings with all measurements: [top](docs/mounting-top.svg),
+   [side](docs/mounting-side.svg); the full guide is [mounting.md](mounting.md). Leave the cable a loose
    loop so the head can turn and tilt freely, and plug the AtomS3 Lite into the USB-C port in the
    robot's base.
 3. **Install the app** on the robot from the
@@ -83,7 +84,7 @@ the same SKUs at electronics retailers (RobotShop, The Pi Hut, Mouser and others
 
 - [`reachy_cat/`](reachy_cat): the Reachy Mini app (also mirrored to the Hugging Face Space).
 - [`firmware/atoms3_laser/`](firmware/atoms3_laser): MicroPython firmware for the laser controller.
-- [`mounting.md`](mounting.md): where the laser goes on the head and why.
+- [`mounting.md`](mounting.md) and [`docs/`](docs): where the laser goes on the head, with drawings.
 - [`tests/`](tests): game, aiming, calibration and voice tests (`pytest`), with a simulated cat.
 
 The cat detector is [NanoDet-Plus](https://github.com/RangiLyu/nanodet) (COCO), downloaded on first
