@@ -19,6 +19,11 @@ if TYPE_CHECKING:
     from .game import Game
     from .laser import Laser
     from .perception import Perception
+    from .voice import Voice
+
+
+class ApiKey(BaseModel):
+    key: str = Field(max_length=500)  # '' removes it
 
 
 class Tap(BaseModel):
@@ -35,6 +40,7 @@ def register_routes(
     monitor: "AimMonitor",
     laser_ref: dict[str, "Laser"],
     stop_event: threading.Event,
+    voice: "Voice | None" = None,
 ) -> None:
     from fastapi import HTTPException
     from fastapi.responses import StreamingResponse
@@ -66,7 +72,15 @@ def register_routes(
             "aim_check": monitor.status(),
             "settings": store.settings.model_dump(),
             "limits": {"max_laser_duty": MAX_LASER_DUTY},
+            "voice": voice.status() if voice is not None else None,
         }
+
+    @app.post("/api/voice/key")
+    def set_voice_key(body: ApiKey) -> dict[str, Any]:
+        if voice is None:
+            raise HTTPException(503, "voice unavailable")
+        voice.set_key(body.key)
+        return voice.status()  # never echoes the key
 
     @app.get("/api/settings/schema")
     def settings_schema() -> dict[str, Any]:

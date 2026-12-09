@@ -34,6 +34,7 @@ class Settings(BaseModel):
         "with no time limit, no rest between games and no daily limit",
     )
     voice: bool = Field(True, description="Cheer the cat on with short spoken phrases during play")
+    voice_gap_s: float = Field(15.0, ge=3, le=600, description="At most one phrase this often (seconds)")
     quiet_start: str = Field("23:00", pattern=r"^\d{2}:\d{2}$", description="No automatic games from...")
     quiet_end: str = Field("08:00", pattern=r"^\d{2}:\d{2}$", description="...until")
 

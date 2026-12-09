@@ -68,6 +68,14 @@
                 <input type="checkbox" id="voice">
                 <span>Cheer the cat on with the voice during play</span>
             </label>
+            <label>Talk at most every (seconds)<input type="number" id="voice_gap_s" step="5" min="3" max="600"></label>
+            <div class="voice-key">
+                <label>OpenAI key for a natural voice (optional; stored only on the robot)
+                    <input type="password" id="openai-key" autocomplete="off" placeholder="sk-...">
+                </label>
+                <button id="openai-key-save">Save key</button>
+                <span id="voice-info" class="muted"></span>
+            </div>
             <p id="auto-info" class="muted"></p>
             <p class="stats"><strong id="games-today">0</strong> games today</p>
         </section>

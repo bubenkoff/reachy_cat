@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const NUMBER_FIELDS = ["game_minutes", "cooldown_minutes", "max_games_per_day", "robot_height_m",
-    "max_range_m", "laser_duty", "laser_yaw_offset_deg", "laser_pitch_offset_deg"];
+    "max_range_m", "laser_duty", "laser_yaw_offset_deg", "laser_pitch_offset_deg", "voice_gap_s"];
 const TEXT_FIELDS = ["quiet_start", "quiet_end", "laser_port", "laser_mount"];
 const BOOL_FIELDS = ["auto_mode", "nonstop", "voice", "fake_cat", "auto_recalibrate"];
 let editing = null; // field the user is typing in: don't overwrite it from polling
@@ -12,6 +12,22 @@ function showError(msg) {
     el.hidden = !msg;
     el.textContent = msg || "";
 }
+
+function showVoice(v) {
+    if (!v) return;
+    $("voice-info").textContent = !v.key_set ? "No key: recorded voice."
+        : v.tts_error ? v.tts_error : `Key saved · phrases ready ${v.tts_phrases}`;
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    $("openai-key-save").addEventListener("click", async () => {
+        try {
+            showVoice(await api("/api/voice/key", { key: $("openai-key").value }));
+            $("openai-key").value = "";
+            showError(null);
+        } catch (e) { showError(e.message); }
+    });
+});
 
 async function api(path, body) {
     const resp = await fetch(path, body === undefined ? {} : {
@@ -32,6 +48,7 @@ function fmtSeconds(s) {
 }
 
 function render(st) {
+    showVoice(st.voice);
     const label = st.state === "playing" ? `playing${st.mode ? " · " + st.mode : ""}` : "watching";
     $("state").textContent = label;
     $("state").className = "chip " + st.state;

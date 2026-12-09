@@ -77,6 +77,7 @@ class ReachyCat(ReachyMiniApp):
     def run(self, reachy_mini: ReachyMini, stop_event: threading.Event) -> None:
         logging.basicConfig(level=logging.INFO)
         store = Store()
+        voice = Voice(store._dir / "openai_key")
         game = Game(store)
         perception = Perception(reachy_mini, store)
         runner = ProcedureRunner(perception, store)
@@ -85,7 +86,7 @@ class ReachyCat(ReachyMiniApp):
         laser_port_setting = store.settings.laser_port
 
         if self.settings_app is not None:
-            register_routes(self.settings_app, store, game, perception, runner, monitor, laser_ref, stop_event)
+            register_routes(self.settings_app, store, game, perception, runner, monitor, laser_ref, stop_event, voice)
 
         try:
             reachy_mini.wake_up()
@@ -102,7 +103,6 @@ class ReachyCat(ReachyMiniApp):
         last_press = 0.0
         play_reasons: collections.Counter = collections.Counter()  # per game: laser on / why off
         last_play_log = 0.0
-        voice = Voice()
         perception.start()
         log.info("Reachy Cat running; open %s", self.custom_app_url)
         try:
@@ -129,7 +129,7 @@ class ReachyCat(ReachyMiniApp):
                     antennas, dot_xy, want_laser = cmd.antennas, cmd.dot_xy, cmd.laser_on
                     for c in game.cues:
                         if s.voice:
-                            voice.say(c, now)
+                            voice.say(c, now, s.voice_gap_s)
                     game.cues.clear()
                     st = game.status
                     text = st.state + (f" / {st.mode}" if st.mode else "")
