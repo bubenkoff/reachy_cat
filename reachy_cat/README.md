@@ -49,15 +49,16 @@ Source, firmware and docs: **[github.com/bubenkoff/reachy_cat](https://github.co
 
 | Part | What for |
 | --- | --- |
-| [Reachy Mini](https://www.pollen-robotics.com/reachy-mini/) **Wireless** | The robot. The app runs on it. |
-| **M5Stack AtomS3 Lite** | A tiny USB controller that switches the laser. |
-| **M5Stack Laser TX Unit** (Grove cable included) | The red laser module that sits on the head. |
+| [Reachy Mini **Wireless**](https://hf.co/reachy-mini) | The robot. The app runs on it. |
+| [**M5Stack AtomS3 Lite**](https://shop.m5stack.com/products/atoms3-lite-esp32s3-dev-kit) (SKU C124) | A tiny USB controller that switches the laser. |
+| [**M5Stack Laser TX Unit**](https://shop.m5stack.com/products/laser-tx-unit) (SKU U066, Grove cable included) | The red laser module that sits on the head. |
 | Thin, flexible USB-C cable, 30–50 cm | From the AtomS3 Lite to the USB-C port in the robot's base. |
 | Double-sided tape or a small strap | To fix the laser on the head. |
 | An OpenAI API key (optional) | A natural voice in any language. Without one, built-in phrases play. |
 
 No soldering, no batteries: the laser plugs into the AtomS3 Lite, and the AtomS3 Lite into the
-robot.
+robot. The two M5Stack parts cost about $12 together; if the M5Stack shop is out of stock, look for
+the same SKUs at electronics retailers (RobotShop, The Pi Hut, Mouser and others).
 
 ## Setting it up
 
