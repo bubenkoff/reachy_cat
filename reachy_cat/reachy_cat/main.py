@@ -39,6 +39,9 @@ STILL_DEG = 0.4  # measured head moved less than this over STILL_S = it is still
 STILL_S = 0.2
 CORRECTION_GAIN = 1.5  # 1/s: how fast a steady pose error is corrected (motors under load fall short)
 CORRECTION_MAX_DEG = 10.0  # beyond this something is blocking the head: fix that instead
+HEAD_DOWN_DEG = 3.0  # game: the measured head must look down at least this much for the laser to be on
+AIM_ON_DEG = 9.0  # game: the laser may come on when the measured head is within this of the aim (moving or not)
+AIM_KEEP_DEG = 13.0  # ... and stays on while within this (the head lags a little behind a moving dot)
 SETTLE_HOLD_S = 0.6  # the laser comes (back) on only after the head has been still this long (>= picture delay + a frame)
 ANTENNA_PRESS_RAD = 0.6  # pushed this far from the commanded position (sustained) = a press
 ANTENNA_PRESS_S = 0.3
@@ -130,6 +133,8 @@ class ReachyCat(ReachyMiniApp):
                 pitch, pitch_v = smooth_step(pitch, pitch_v, target_pitch, period)
                 # Measured head: is it still, and how far from where we want it?
                 arrived = False
+                aim_err = float("inf")  # measured head vs. where we want it, degrees
+                m_pitch = None
                 measured = perception.head_pose()
                 if measured is not None:
                     m_yaw, m_pitch = yaw_pitch_deg(measured)
@@ -143,6 +148,7 @@ class ReachyCat(ReachyMiniApp):
                         k = CORRECTION_GAIN * period
                         yaw_fix = float(np.clip(yaw_fix + k * (yaw - m_yaw), -CORRECTION_MAX_DEG, CORRECTION_MAX_DEG))
                         pitch_fix = float(np.clip(pitch_fix + k * (pitch - m_pitch), -CORRECTION_MAX_DEG, CORRECTION_MAX_DEG))
+                    aim_err = max(abs(target_yaw - m_yaw), abs(target_pitch - m_pitch))
                     arrived = still and abs(yaw - m_yaw) < ARRIVED_DEG and abs(pitch - m_pitch) < ARRIVED_DEG
                 head_cmd = create_head_pose(yaw=yaw + yaw_fix, pitch=pitch + pitch_fix, degrees=True)
                 settled = abs(target_yaw - yaw) < SETTLED_DEG and abs(target_pitch - pitch) < SETTLED_DEG
@@ -155,11 +161,15 @@ class ReachyCat(ReachyMiniApp):
                 if step is not None:
                     laser_on = want_laser  # the procedure waits for the head itself
                 else:
-                    # Game: only once the head has arrived and (when switching on) held still a moment,
-                    # which also gives the live aim check a laser-off picture to compare with.
-                    # Once on, it stays on while the head follows the dot (even lagging in a fast dash).
-                    held = laser_was_on or (settled_since is not None and now - settled_since >= SETTLE_HOLD_S)
-                    laser_on = want_laser and held
+                    # Game: the measured head must really point down at the floor and close to the dot's
+                    # aim. No waiting for it to stand still: a steady dot is what catches a cat's interest.
+                    # (the game aims the beam itself at the floor; this guards the real head being tilted down)
+                    beam_down = m_pitch is not None and m_pitch >= HEAD_DOWN_DEG
+                    on_aim = aim_err <= (AIM_KEEP_DEG if laser_was_on else AIM_ON_DEG)
+                    laser_on = want_laser and beam_down and on_aim
+                    if want_laser and not laser_on:
+                        game.laser_off_reason = "head pointing level, not at the floor" if not beam_down else (
+                            f"head off the dot's aim by {aim_err:.0f} deg")
                     monitor.update(now, laser_on, dot_xy, s.floor_z, settled_since)
                     if game.state == State.PLAYING:
                         why = "laser on" if laser_on else (game.laser_off_reason or "head still moving to the dot")

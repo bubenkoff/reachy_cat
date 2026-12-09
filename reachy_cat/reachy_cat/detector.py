@@ -62,7 +62,7 @@ log = logging.getLogger(__name__)
 class CatDetector:
     """Finds cats in BGR images."""
 
-    def __init__(self, model_path: str | None = None, score_threshold: float = 0.35, nms_threshold: float = 0.6):
+    def __init__(self, model_path: str | None = None, score_threshold: float = 0.3, nms_threshold: float = 0.6):
         self.score_threshold = score_threshold
         self.nms_threshold = nms_threshold
         path = model_path or download_model()

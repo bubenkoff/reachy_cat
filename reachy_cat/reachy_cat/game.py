@@ -31,8 +31,8 @@ Vec = npt.NDArray[np.float64]
 
 CAT_FRESH_S = 1.5  # the laser comes on only if the cat was seen this recently (the robot detects ~3-5 times/s)
 LIGHT_UP_AFTER_S = 0.3  # all conditions must hold this long before the dot appears: no split-second flashes
-CAT_KEEP_S = 4.0  # once on, it stays on through detection gaps this long: a blinking dot doesn't catch a cat's interest
-CAT_LOST_END_S = 10.0  # end the game if the cat is gone this long
+CAT_KEEP_S = 6.0  # once on, it stays on through detection gaps this long: a blinking dot doesn't catch a cat's interest
+CAT_LOST_END_S = 15.0  # end the game if the cat is gone this long
 CAT_WAIT_S = CAT_KEEP_S  # cat out of view this long: laser off, head still, until it's back
 SPOT_CONFIRM_S = 1.0  # the cat must be seen this long before a game starts
 MANUAL_START_WAIT_S = 30.0  # a manual start waits this long for the cat to show up

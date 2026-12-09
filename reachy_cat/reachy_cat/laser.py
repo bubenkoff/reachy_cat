@@ -14,6 +14,7 @@ Serial protocol (newline-terminated ASCII, 115200 baud):
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from abc import ABC, abstractmethod
 
@@ -67,8 +68,21 @@ class SerialLaser(Laser):
         self.port = port
         self._serial = serial.Serial(port, 115200, timeout=0, write_timeout=0.05)
         self._last_sent = 0.0
+        self._last_set = 0.0
+        self._lock = threading.Lock()
         self._send(0.0)
+        # Keepalive from its own thread, so a slow control tick (camera, detector) can't let the firmware
+        # watchdog blink the laser off. It stops as soon as the app stops calling set(): the watchdog still
+        # switches the laser off when the app hangs.
+        threading.Thread(target=self._keepalive, daemon=True, name="laser-keepalive").start()
         log.info("Laser board on %s", port)
+
+    def _keepalive(self) -> None:
+        while self._serial.is_open:
+            time.sleep(KEEPALIVE_S / 2)
+            with self._lock:
+                if self.duty > 0 and time.monotonic() - self._last_set < 1.0 and time.monotonic() - self._last_sent >= KEEPALIVE_S:
+                    self._send(self.duty)
 
     def _send(self, duty: float) -> None:
         try:
@@ -78,15 +92,19 @@ class SerialLaser(Laser):
         self._last_sent = time.monotonic()
 
     def _apply(self, duty: float) -> None:
-        changed = duty != self.duty
-        self.duty = duty
-        if changed or (duty > 0 and time.monotonic() - self._last_sent >= KEEPALIVE_S):
-            self._send(duty)
+        with self._lock:
+            self._last_set = time.monotonic()
+            changed = duty != self.duty
+            self.duty = duty
+            if changed or (duty > 0 and time.monotonic() - self._last_sent >= KEEPALIVE_S):
+                self._send(duty)
 
     def close(self) -> None:
         super().close()
-        self._send(0.0)
-        self._serial.close()
+        with self._lock:
+            self.duty = 0.0
+            self._send(0.0)
+            self._serial.close()
 
 
 def find_laser_port() -> str | None:
