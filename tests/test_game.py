@@ -171,3 +171,15 @@ def test_nonstop_play_has_no_time_limit_rest_or_daily_limit(store):
     assert sum(c.laser_on for c in cmds[-1000:]) > 300  # still playing with the laser
     assert all(c.antennas == (0.0, 0.0) for c in cmds)
     assert game.auto_start_blocker(s, NOON) is None
+
+
+def test_manual_start_without_a_cat_plays_to_attract_one(store):
+    s = Settings(auto_mode=False)
+    game = Game(store, random.Random(6))
+    game.request_start(0.0)
+    cmds = run(game, s, 100, cat_visible=False)
+    assert game.state == State.PLAYING
+    assert sum(c.laser_on for c in cmds) > 0.9 * len(cmds)  # the dot plays the whole time
+    assert len({tuple(np.round(c.dot_xy, 2)) for c in cmds if c.dot_xy is not None}) > 100  # and moves
+    run(game, s, 40, start=100, cat_visible=False)
+    assert game.state == State.WATCHING  # gave up: no cat came

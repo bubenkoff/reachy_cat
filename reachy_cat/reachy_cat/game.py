@@ -36,6 +36,8 @@ CAT_LOST_END_S = 15.0  # end the game if the cat is gone this long
 CAT_WAIT_S = CAT_KEEP_S  # cat out of view this long: laser off, head still, until it's back
 SPOT_CONFIRM_S = 1.0  # the cat must be seen this long before a game starts
 MANUAL_START_WAIT_S = 30.0  # a manual start waits this long for the cat to show up
+ATTRACT_S = 120.0  # a manual start with no cat in view plays this long to attract one
+ATTRACT_SPOT = (0.9, 0.0)  # where a pretend cat is while attracting: the dot plays around it
 MIN_GAME_TO_COUNT_S = 20.0
 MAX_PITCH_DEG = 35.0  # head never looks down more steeply than this
 # The camera is on the head and the head points at the dot, so the dot must stay close to the
@@ -125,6 +127,7 @@ class _Play:
     shape_t0: float = 0.0
     shape_period: float = 3.0
     lost_cued: bool = False
+    attract_until: float = 0.0  # manual start without a cat: play anyway until then
 
 
 def _shape_offset(shape: str, u: float, a: float) -> tuple[float, float]:
@@ -206,6 +209,11 @@ class Game:
             self._manual_start_until = None
         if cat is None:
             self._spotted_since = None
+            if self._manual_start_until is not None:  # pressed Play: start right away and lure the cat in
+                self._start_game(now, CatObs(now, np.array(ATTRACT_SPOT)), s)
+                assert self._play is not None
+                self._play.attract_until = now + ATTRACT_S
+                return Command(0.0, max(s.min_pitch_deg, 15.0), (0.0, 0.0), False, None, State.PLAYING)
             if not s.auto_mode and self._manual_start_until is None:
                 # Not looking for a game: hold still, looking a little down.
                 return Command(0.0, max(s.min_pitch_deg, 15.0), (0.0, 0.0), False, None, State.WATCHING)
@@ -403,11 +411,13 @@ class Game:
         if cat is not None:
             p.last_cat_seen = max(p.last_cat_seen, cat.t)
         out_of_time = now >= p.ends and not s.nonstop
-        if self._stop_requested or out_of_time or now - p.last_cat_seen > CAT_LOST_END_S:
+        attracting = now < p.attract_until
+        cat_lost = now - p.last_cat_seen > CAT_LOST_END_S and not attracting
+        if self._stop_requested or out_of_time or cat_lost:
             self._end_game(wall, now)
             return self._watch(now, wall, cat if cat_fresh else None, s)
 
-        if not cat_fresh and now - p.last_cat_seen > CAT_WAIT_S:
+        if not cat_fresh and now - p.last_cat_seen > CAT_WAIT_S and not attracting:
             p.mode_until += self._dt  # the current move resumes when the cat is back
             if p.shape is not None:
                 p.shape_t0 += self._dt
@@ -420,6 +430,8 @@ class Game:
             return Command(yaw, pitch, (0.0, 0.0), on, p.dot.copy(), State.PLAYING, p.mode)
 
         cat_xy = cat.xy if cat is not None else p.dot
+        if attracting and not cat_fresh:
+            cat_xy = np.array(ATTRACT_SPOT)  # play around a pretend cat in front of the robot
         if cat_fresh:
             p.lost_cued = False
         if not s.nonstop and now >= p.ends - LAND_S and p.mode != Mode.LAND:
