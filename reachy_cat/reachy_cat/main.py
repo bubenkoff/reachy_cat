@@ -9,6 +9,7 @@ Threads:
 
 from __future__ import annotations
 
+import collections
 import datetime as dt
 import logging
 import os
@@ -68,6 +69,8 @@ class ReachyCat(ReachyMiniApp):
         last_cmd_antennas = (0.0, 0.0)
         press_since: float | None = None
         last_press = 0.0
+        play_reasons: collections.Counter = collections.Counter()  # per game: laser on / why off
+        last_play_log = 0.0
         perception.start()
         log.info("Reachy Cat running; open %s", self.custom_app_url)
         try:
@@ -117,6 +120,19 @@ class ReachyCat(ReachyMiniApp):
                     held = settled_since is not None and (laser_was_on or now - settled_since >= SETTLE_HOLD_S)
                     laser_on = want_laser and held
                     monitor.update(now, laser_on, dot_xy, s.floor_z, settled_since)
+                    if game.state == State.PLAYING:
+                        why = "laser on" if laser_on else (game.laser_off_reason or "head still moving to the dot")
+                        game.status.laser_off_reason = None if laser_on else why
+                        play_reasons[why] += 1
+                        if now - last_play_log >= 2.0:
+                            last_play_log = now
+                            cat = perception.latest_cat()
+                            log.info("play: mode=%s %s cat=%s fps=%.1f", game.status.mode, why,
+                                     None if cat is None else f"{now - cat.t:.1f}s ago at {cat.xy.round(2).tolist()}", perception.fps)
+                    elif play_reasons:
+                        total = sum(play_reasons.values())
+                        log.info("game over; time share: %s", ", ".join(f"{k} {100 * v / total:.0f}%" for k, v in play_reasons.most_common()))
+                        play_reasons.clear()
                 laser_ref["laser"].set(laser_on, s.laser_duty)
                 laser_was_on = laser_on
 

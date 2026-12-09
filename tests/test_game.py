@@ -165,3 +165,12 @@ def test_play_with_simulated_cat(store, seed):
         t += 0.02
     assert playing * 0.02 > 170
     assert laser / playing > 0.6
+
+
+def test_nonstop_play_has_no_time_limit_rest_or_daily_limit(store):
+    s = Settings(game_minutes=0.5, nonstop=True, auto_mode=False, max_games_per_day=0, quiet_start="00:00", quiet_end="00:00")
+    game = Game(store, random.Random(3))
+    cmds = run(game, s, 120)  # four times the game length
+    assert game.state == State.PLAYING
+    assert all(c.antennas == (0.0, 0.0) for c in cmds)
+    assert game.auto_start_blocker(s, NOON) is None

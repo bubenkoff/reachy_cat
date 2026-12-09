@@ -96,6 +96,7 @@ class Status:
     games_today: int = 0
     auto_start: str = ""
     manual_start_pending: bool = False
+    laser_off_reason: str | None = None  # while playing: why the laser is off right now
 
 
 @dataclass
@@ -124,6 +125,7 @@ class Game:
         self._manual_start_until: float | None = None
         self._stop_requested = False
         self._last_tick: float | None = None
+        self.laser_off_reason: str | None = None
         self.status = Status()
 
     # --- requests from the UI / antennas (any thread; simple flags) ---
@@ -139,10 +141,12 @@ class Game:
 
     def auto_start_blocker(self, s: Settings, wall: dt.datetime) -> str | None:
         """Why an automatic game can't start now (None if it can)."""
-        if not s.auto_mode:
-            return "auto mode is off"
         if in_quiet_hours(wall, s.quiet_start, s.quiet_end):
             return f"quiet hours until {s.quiet_end}"
+        if s.nonstop:
+            return None
+        if not s.auto_mode:
+            return "auto mode is off"
         if self.store.games_today(wall) >= s.max_games_per_day:
             return "daily limit reached"
         ready_at = self.store.play_log.last_game_end + s.cooldown_minutes * 60
@@ -185,8 +189,7 @@ class Game:
         if self._spotted_since is None:
             self._spotted_since = now
         yaw, pitch = self._look_at(cat.xy, s)
-        twitch = 0.25 * math.sin(2 * math.pi * 2.5 * now) if self.rng.random() < 0.5 else 0.0
-        cmd = Command(yaw, pitch, (twitch, -twitch), False, None, State.WATCHING)
+        cmd = Command(yaw, pitch, (0.0, 0.0), False, None, State.WATCHING)
 
         confirmed = now - self._spotted_since >= SPOT_CONFIRM_S
         manual = self._manual_start_until is not None
@@ -340,7 +343,8 @@ class Game:
         assert p is not None
         if cat is not None:
             p.last_cat_seen = max(p.last_cat_seen, cat.t)
-        if self._stop_requested or now >= p.ends or now - p.last_cat_seen > CAT_LOST_END_S:
+        out_of_time = now >= p.ends and not s.nonstop
+        if self._stop_requested or out_of_time or now - p.last_cat_seen > CAT_LOST_END_S:
             self._end_game(wall, now)
             return self._watch(now, wall, cat if cat_fresh else None, s)
 
@@ -384,17 +388,17 @@ class Game:
             self.laser_model(s), p.dot, s.floor_z, s.laser_yaw_offset_deg, s.laser_pitch_offset_deg
         )
         beam_down_deg = math.degrees(math.atan2(-s.floor_z, float(np.hypot(p.dot[0], p.dot[1]))))
-        laser_on = (
-            cat_fresh
-            and p.mode != Mode.HIDE
-            and not p.dark
-            and beam_down_deg >= s.min_pitch_deg
-            and pitch <= MAX_PITCH_DEG + 5.0
-            and self._in_view(p.dot, cat_xy, LURE_CONE_DEG)
-            and self._is_safe(p.dot, cat_xy, s)
+        checks = (
+            (cat_fresh, "cat not seen in the last 0.7 s"),
+            (p.mode != Mode.HIDE and not p.dark, "dot hiding (part of the game)"),
+            (beam_down_deg >= s.min_pitch_deg, "dot too far (beam too flat)"),
+            (pitch <= MAX_PITCH_DEG + 5.0, "dot too close to the robot"),
+            (self._in_view(p.dot, cat_xy, LURE_CONE_DEG), "dot outside the cat's view"),
+            (self._is_safe(p.dot, cat_xy, s), "beam would pass near the cat"),
         )
-        twitch = 0.35 * math.sin(2 * math.pi * 3.0 * now + self.rng.uniform(0, 0.4))
-        return Command(yaw, pitch, (twitch, -twitch), laser_on, p.dot.copy(), State.PLAYING, p.mode)
+        self.laser_off_reason = next((why for ok, why in checks if not ok), None)
+        laser_on = self.laser_off_reason is None
+        return Command(yaw, pitch, (0.0, 0.0), laser_on, p.dot.copy(), State.PLAYING, p.mode)
 
     # --- status ---
 
@@ -405,8 +409,9 @@ class Game:
             mode=cmd.mode.value if cmd.mode else None,
             cat_visible=cat_fresh,
             laser_on=cmd.laser_on,
-            game_seconds_left=(self._play.ends - now) if self._play else None,
+            game_seconds_left=(self._play.ends - now) if self._play and not s.nonstop else None,
             games_today=self.store.games_today(wall),
             auto_start="ready" if blocker is None else blocker,
             manual_start_pending=self._manual_start_until is not None,
+            laser_off_reason=self.laser_off_reason if self.state == State.PLAYING else None,
         )

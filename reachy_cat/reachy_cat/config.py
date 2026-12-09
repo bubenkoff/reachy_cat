@@ -28,6 +28,11 @@ class Settings(BaseModel):
     game_minutes: float = Field(4.0, ge=0.5, le=15)
     cooldown_minutes: float = Field(30.0, ge=0, le=24 * 60)
     max_games_per_day: int = Field(6, ge=0, le=50)
+    nonstop: bool = Field(
+        False,
+        description="Non-stop play (for practising the game): plays whenever the cat is in view, "
+        "with no time limit, no rest between games and no daily limit",
+    )
     quiet_start: str = Field("23:00", pattern=r"^\d{2}:\d{2}$", description="No automatic games from...")
     quiet_end: str = Field("08:00", pattern=r"^\d{2}:\d{2}$", description="...until")
 

@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const NUMBER_FIELDS = ["game_minutes", "cooldown_minutes", "max_games_per_day", "robot_height_m",
     "max_range_m", "laser_duty", "laser_yaw_offset_deg", "laser_pitch_offset_deg"];
 const TEXT_FIELDS = ["quiet_start", "quiet_end", "laser_port", "laser_mount"];
-const BOOL_FIELDS = ["auto_mode", "fake_cat", "auto_recalibrate"];
+const BOOL_FIELDS = ["auto_mode", "nonstop", "fake_cat", "auto_recalibrate"];
 let editing = null; // field the user is typing in: don't overwrite it from polling
 
 function showError(msg) {
@@ -41,10 +41,14 @@ function render(st) {
     $("laser-badge").classList.toggle("laser", st.laser_on);
     $("games-today").textContent = st.games_today;
 
-    $("game-info").textContent = st.state === "playing" && st.game_seconds_left != null
+    let info = st.state === "playing" && st.game_seconds_left != null
         ? `Game ends in ${fmtSeconds(st.game_seconds_left)}`
+        : st.state === "playing" ? "Playing (non-stop)"
         : st.manual_start_pending ? "Waiting for the cat to show up…" : "";
-    $("auto-info").textContent = st.settings.auto_mode
+    if (st.state === "playing" && !st.laser_on && st.laser_off_reason) info += ` · laser off: ${st.laser_off_reason}`;
+    $("game-info").textContent = info;
+    $("auto-info").textContent = st.settings.nonstop ? "Non-stop: plays whenever the cat is in view."
+        : st.settings.auto_mode
         ? (st.auto_start === "ready" ? "Ready: the next game starts when the cat appears." : `Not now: ${st.auto_start}.`)
         : "Automatic games are off.";
     renderAim(st);
