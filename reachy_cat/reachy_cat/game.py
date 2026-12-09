@@ -315,7 +315,7 @@ class Game:
         p.mode, p.waypoint, p.wiggle_center, p.dark = mode, None, None, False
         if mode == Mode.DART:
             p.waypoint = self._pick_waypoint(cat_xy, p.dot, s)
-            p.speed, p.mode_until = self.rng.uniform(0.7, 1.1), now + 3.0
+            p.speed, p.mode_until = self.rng.uniform(0.35, 0.6), now + 3.0  # slow enough for the head to follow
         elif mode == Mode.FLEE:
             p.waypoint = self._pick_waypoint(cat_xy, p.dot, s, away_from=cat_xy)
             if p.waypoint is None:  # cornered: escape anywhere good
@@ -323,7 +323,7 @@ class Game:
             if p.waypoint is None:  # nowhere better to go: stay and twitch
                 self._set_mode(Mode.WIGGLE, now, cat_xy, s)
                 return
-            p.speed, p.mode_until = 1.3, now + 2.0
+            p.speed, p.mode_until = 0.7, now + 2.0
         elif mode == Mode.CREEP:
             target = p.dot + self.rng.uniform(0.12, 0.3) * self._unit(self.rng.uniform(-math.pi, math.pi))
             p.waypoint = target if self._good_spot(target, cat_xy, s, LURE_CONE_DEG) else None

@@ -40,8 +40,8 @@ STILL_S = 0.2
 CORRECTION_GAIN = 1.5  # 1/s: how fast a steady pose error is corrected (motors under load fall short)
 CORRECTION_MAX_DEG = 10.0  # beyond this something is blocking the head: fix that instead
 HEAD_DOWN_DEG = 3.0  # game: the measured head must look down at least this much for the laser to be on
-AIM_ON_DEG = 9.0  # game: the laser may come on when the measured head is within this of the aim (moving or not)
-AIM_KEEP_DEG = 13.0  # ... and stays on while within this (the head lags a little behind a moving dot)
+AIM_ON_DEG = 12.0  # game: the laser may come on when the measured head is within this of the aim (moving or not)
+AIM_KEEP_DEG = 20.0  # ... and stays on while within this (the head lags a little behind a moving dot)
 SETTLE_HOLD_S = 0.6  # the laser comes (back) on only after the head has been still this long (>= picture delay + a frame)
 ANTENNA_PRESS_RAD = 0.6  # pushed this far from the commanded position (sustained) = a press
 ANTENNA_PRESS_S = 0.3
@@ -165,7 +165,7 @@ class ReachyCat(ReachyMiniApp):
                     # aim. No waiting for it to stand still: a steady dot is what catches a cat's interest.
                     # (the game aims the beam itself at the floor; this guards the real head being tilted down)
                     beam_down = m_pitch is not None and m_pitch >= HEAD_DOWN_DEG
-                    on_aim = aim_err <= (AIM_KEEP_DEG if laser_was_on else AIM_ON_DEG)
+                    on_aim = True  # owner's choice: lit even while the head lags behind the dot
                     laser_on = want_laser and beam_down and on_aim
                     if want_laser and not laser_on:
                         game.laser_off_reason = "head pointing level, not at the floor" if not beam_down else (
