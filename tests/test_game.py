@@ -6,7 +6,7 @@ import pytest
 
 from reachy_cat import geometry
 from reachy_cat.config import Settings, Store, in_quiet_hours
-from reachy_cat.game import CAT_LOST_END_S, LURE_CONE_DEG, MIN_DOT_RANGE_M, CatObs, Game, Mode, State
+from reachy_cat.game import CAT_LOST_END_S, KEEP_CONE_DEG, LURE_CONE_DEG, MIN_DOT_RANGE_M, CatObs, Game, Mode, State
 from reachy_cat.perception import FakeCat
 
 NOON = dt.datetime(2026, 12, 7, 12, 0, 0)
@@ -157,7 +157,7 @@ def test_play_with_simulated_cat(store, seed):
             playing += 1
             if cmd.laser_on:
                 laser += 1
-                assert _bearing_gap_deg(cmd.dot_xy, cat.xy) <= LURE_CONE_DEG + 1e-6
+                assert _bearing_gap_deg(cmd.dot_xy, cat.xy) <= KEEP_CONE_DEG + 1e-6  # the cat stays in the picture
                 assert geometry.beam_is_safe(cmd.dot_xy, cat.xy, s.floor_z, s.cat_radius_m, s.cat_height_m, s.dot_near_m * 0.8,
                                              beam_origin=game._beam_origin(cmd.dot_xy, s))
                 assert np.hypot(*cmd.dot_xy) >= MIN_DOT_RANGE_M - 0.05  # (wiggle moves it 3 cm)

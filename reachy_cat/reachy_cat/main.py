@@ -157,7 +157,8 @@ class ReachyCat(ReachyMiniApp):
                 else:
                     # Game: only once the head has arrived and (when switching on) held still a moment,
                     # which also gives the live aim check a laser-off picture to compare with.
-                    held = settled_since is not None and (laser_was_on or now - settled_since >= SETTLE_HOLD_S)
+                    # Once on, it stays on while the head follows the dot (even lagging in a fast dash).
+                    held = laser_was_on or (settled_since is not None and now - settled_since >= SETTLE_HOLD_S)
                     laser_on = want_laser and held
                     monitor.update(now, laser_on, dot_xy, s.floor_z, settled_since)
                     if game.state == State.PLAYING:
