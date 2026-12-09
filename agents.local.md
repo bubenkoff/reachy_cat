@@ -100,3 +100,5 @@ Setup complete: YES (2026-12-05). HF CLI logged in as the user's account.
   and 24 read high despite a pull-down, so something on the carrier board drives them
   (shutdown/power board): don't touch them. The rest are plain inputs, but whether any reach a
   pad is unknown (no schematic or pinout in Pollen's docs). Never toggle unknown pins to test.
+
+- 2026-12-09: the robot's startup app is `reachy_cat` (PUT /api/apps/startup-app; was `reachy_mini_conversation_app`). The Space sync converts sounds/pictures to LFS only on the Hugging Face copy (HF rejects plain binaries).
