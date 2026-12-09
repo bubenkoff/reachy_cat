@@ -42,8 +42,8 @@ class Settings(BaseModel):
 
     laser_duty: float = Field(0.2, gt=0, le=MAX_LASER_DUTY, description="Laser brightness (PWM duty, capped)")
     laser_port: str = Field("auto", description="'auto', 'virtual' or a serial port path")
-    laser_mount: Literal["left", "right"] = Field(
-        "left", description="Which side of the head the laser is on (the robot's left or right), see mounting.md"
+    laser_mount: Literal["left", "right", "top"] = Field(
+        "left", description="Where the laser is on the head: the robot's left side, right side, or on top (mounting.md)"
     )
     # Manual fine-tuning on top of the calibration (normally 0; calibration resets them).
     laser_yaw_offset_deg: float = Field(0.0, ge=-10, le=10, description="Nudge the dot left (+) / right (-)")

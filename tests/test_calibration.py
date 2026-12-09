@@ -117,6 +117,22 @@ def test_calibration_fixes_the_aim(store, latency):
     assert r["seen"] and r["error_cm"] < 2.0
 
 
+def test_calibration_with_the_laser_on_top(store):
+    store.update_settings({"laser_mount": "top"})
+    crooked = aiming.LaserModel(aiming.MOUNT_ORIGINS["top"] + np.array([-0.01, 0.003, 0.0]),
+                                aiming.head_rotation(-2.0, 4.0) @ np.array([1.0, 0.0, 0.0]))
+    robot = SimRobot(store, laser=crooked)
+    runner = ProcedureRunner(robot, store)
+    runner.request("calibrate")
+    drive(runner, robot, 0.0, 90.0)
+    st = runner.status()
+    assert st["error"] is None, st["message"]
+    s = store.settings
+    for target in TARGETS:
+        yaw, pitch = aiming.aim(laser_model_for(store), target, s.floor_z)
+        assert np.linalg.norm(aiming.beam_hit(crooked, yaw, pitch, s.floor_z) - np.asarray(target)) < 0.012
+
+
 def test_calibration_pauses_for_a_cat(store):
     robot = SimRobot(store)
     robot.cat_until = 6.0

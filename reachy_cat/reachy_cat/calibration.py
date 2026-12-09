@@ -398,7 +398,7 @@ class Calibrate(Procedure):
         if fit.distance_from_mount_m > 0.05:
             raise ProcedureError(
                 f"The beam passes {fit.distance_from_mount_m * 100:.0f} cm from where the laser should be. Check the "
-                f"settings 'Laser is on the robot's {s.laser_mount} side' and 'Head height' ({s.robot_height_m:.3f} m), "
+                f"settings 'Laser is mounted' ({s.laser_mount}) and 'Head height' ({s.robot_height_m:.3f} m), "
                 "or the mounting position (mounting.md)."
             )
         self.store.save_calibration(

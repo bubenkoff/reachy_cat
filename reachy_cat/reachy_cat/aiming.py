@@ -30,6 +30,9 @@ CAMERA_AXIS_HEAD: Vec = DEFAULT_HEAD_TO_CAMERA_TRANSFORM[:3, :3] @ np.array([0.0
 MOUNT_ORIGINS: dict[str, Vec] = {
     "left": np.array([0.028, 0.079, 0.0525]),
     "right": np.array([0.028, -0.079, 0.0525]),
+    # Lying flat on top, centred, lens forward, front end 32 mm ahead of the head centre (about
+    # 10 mm behind the front face): the top is nearly flat there (z 96-99 mm), the beam is ~4 mm up.
+    "top": np.array([0.032, 0.0, 0.103]),
 }
 
 
