@@ -12,6 +12,7 @@ from __future__ import annotations
 import collections
 import datetime as dt
 import logging
+import math
 import os
 import threading
 import time
@@ -20,7 +21,7 @@ import numpy as np
 from reachy_mini import ReachyMini, ReachyMiniApp
 from reachy_mini.utils import create_head_pose
 
-from .calibration import AimMonitor, ProcedureRunner, rotation_gap_deg
+from .calibration import AimMonitor, ProcedureRunner
 from .config import Store, in_quiet_hours
 from .game import Game, State
 from .laser import Laser, VirtualLaser, open_laser
@@ -33,12 +34,22 @@ LOOP_HZ = 50.0
 MAX_HEAD_SPEED_DPS = 120.0  # head speed limit (degrees per second)
 MAX_HEAD_ACCEL_DPS2 = 500.0  # and acceleration limit: smooth starts and stops keep the springy antennas calm
 SETTLED_DEG = 3.0
-ARRIVED_DEG = 1.0  # measured head within this of the commanded pose = it has physically arrived
+ARRIVED_DEG = 2.5  # measured head within this of where we want it = it has arrived (with STILL_DEG)
+STILL_DEG = 0.4  # measured head moved less than this over STILL_S = it is still
+STILL_S = 0.2
+CORRECTION_GAIN = 1.5  # 1/s: how fast a steady pose error is corrected (motors under load fall short)
+CORRECTION_MAX_DEG = 10.0  # beyond this something is blocking the head: fix that instead
 SETTLE_HOLD_S = 0.6  # the laser comes (back) on only after the head has been still this long (>= picture delay + a frame)
 ANTENNA_PRESS_RAD = 0.6  # pushed this far from the commanded position (sustained) = a press
 ANTENNA_PRESS_S = 0.3
 ANTENNA_DEBOUNCE_S = 2.0
 AUTO_RECAL_QUIET_S = 60.0  # automatic recalibration only when no cat/person was seen this long
+
+
+def yaw_pitch_deg(pose: np.ndarray) -> tuple[float, float]:
+    """Yaw and pitch (degrees, pitch positive = looking down) of a head pose, as create_head_pose takes them."""
+    R = np.asarray(pose)[:3, :3]
+    return math.degrees(math.atan2(R[1, 0], R[0, 0])), math.degrees(math.asin(float(np.clip(-R[2, 0], -1.0, 1.0))))
 
 
 def smooth_step(pos: float, vel: float, target: float, dt_s: float) -> tuple[float, float]:
@@ -78,6 +89,8 @@ class ReachyCat(ReachyMiniApp):
             log.warning("wake_up did not finish: %s", e)
         yaw = pitch = 0.0
         yaw_v = pitch_v = 0.0
+        yaw_fix = pitch_fix = 0.0  # added to the command so the *measured* head ends up where we want it
+        measured_hist: collections.deque = collections.deque()  # (t, yaw, pitch) of the measured head
         settled_since: float | None = None
         laser_was_on = False
         last_cmd_antennas = (0.0, 0.0)
@@ -115,12 +128,26 @@ class ReachyCat(ReachyMiniApp):
                 # Speed- and acceleration-limited head motion, so it stays smooth even when the target jumps.
                 yaw, yaw_v = smooth_step(yaw, yaw_v, target_yaw, period)
                 pitch, pitch_v = smooth_step(pitch, pitch_v, target_pitch, period)
-                head_cmd = create_head_pose(yaw=yaw, pitch=pitch, degrees=True)
+                # Measured head: is it still, and how far from where we want it?
+                arrived = False
+                measured = perception.head_pose()
+                if measured is not None:
+                    m_yaw, m_pitch = yaw_pitch_deg(measured)
+                    measured_hist.append((now, m_yaw, m_pitch))
+                    while measured_hist and now - measured_hist[0][0] > STILL_S:
+                        measured_hist.popleft()
+                    span = max(max(abs(h[1] - m_yaw), abs(h[2] - m_pitch)) for h in measured_hist)
+                    still = now - measured_hist[0][0] >= 0.8 * STILL_S and span < STILL_DEG
+                    if still and abs(yaw_v) < 1.0 and abs(pitch_v) < 1.0:
+                        # Steady error (load, a pulling cable): nudge the command until the head gets there.
+                        k = CORRECTION_GAIN * period
+                        yaw_fix = float(np.clip(yaw_fix + k * (yaw - m_yaw), -CORRECTION_MAX_DEG, CORRECTION_MAX_DEG))
+                        pitch_fix = float(np.clip(pitch_fix + k * (pitch - m_pitch), -CORRECTION_MAX_DEG, CORRECTION_MAX_DEG))
+                    arrived = still and abs(yaw - m_yaw) < ARRIVED_DEG and abs(pitch - m_pitch) < ARRIVED_DEG
+                head_cmd = create_head_pose(yaw=yaw + yaw_fix, pitch=pitch + pitch_fix, degrees=True)
                 settled = abs(target_yaw - yaw) < SETTLED_DEG and abs(target_pitch - pitch) < SETTLED_DEG
                 if settled and step is None and not laser_was_on:
-                    # Before switching the laser on, wait for the real head (not just the command) to get there.
-                    measured = perception.head_pose()
-                    settled = measured is not None and rotation_gap_deg(measured, head_cmd) < ARRIVED_DEG
+                    settled = arrived  # before switching the laser on, the real head must be there and still
                 settled_since = (settled_since or now) if settled else None
                 reachy_mini.set_target(head=head_cmd, antennas=np.array(antennas))
                 last_cmd_antennas = antennas
@@ -148,6 +175,7 @@ class ReachyCat(ReachyMiniApp):
                         play_reasons.clear()
                 laser_ref["laser"].set(laser_on, s.laser_duty)
                 laser_was_on = laser_on
+                game.status.laser_on = laser_on  # what the laser really does, not what the game wants
 
                 perception.overlay.dot_xy = dot_xy
                 perception.overlay.laser_on = laser_on
