@@ -8,9 +8,9 @@ import logging
 import threading
 from pathlib import Path
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +30,14 @@ class Settings(BaseModel):
     lure_minutes: float = Field(2.0, ge=0.5, le=30, description="Play now with no cat in view: lure it this long")
     daily_limit: bool = Field(True, description="Limit the number of automatic games a day")
     max_games_per_day: int = Field(30, ge=0, le=500)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _zero_games_meant_no_limit(cls, data: Any) -> Any:
+        """Older settings used max_games_per_day = 0 for 'no limit'; that's the daily_limit switch now."""
+        if isinstance(data, dict) and data.get("max_games_per_day") == 0:
+            data = {**data, "max_games_per_day": 30, "daily_limit": False}
+        return data
     nonstop: bool = Field(
         False,
         description="Non-stop play (for practising the game): plays whenever the cat is in view, "

@@ -27,7 +27,9 @@ function showPhrases(settings, defaults) {
     }
     for (const cue of Object.keys(CUES)) {
         const own = (settings.voice_phrases || {})[cue];
-        $("ph-" + cue).value = (own && own.length ? own : defaults[cue] || []).join("\n");
+        const lines = own && own.length ? own : defaults[cue] || [];
+        $("ph-" + cue).value = lines.join("\n");
+        $("ph-" + cue).rows = Math.max(3, lines.length + 1);
     }
     phrasesShown = true;
 }
