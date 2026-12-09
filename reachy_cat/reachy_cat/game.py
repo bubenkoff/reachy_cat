@@ -66,6 +66,7 @@ class Mode(str, Enum):
     PAUSE = "pause"
     CREEP = "creep"
     WIGGLE = "wiggle"
+    SHAPE = "shape"  # the dot draws a figure eight, a square or a circle
     HIDE = "hide"
     FLEE = "flee"
     LAND = "land"
@@ -117,6 +118,27 @@ class _Play:
     wiggle_center: Vec | None = None
     last_cat_seen: float = 0.0
     dark: bool = False  # escaping with the laser off (the beam had become unsafe)
+    shape: str | None = None
+    shape_origin: Vec | None = None  # the shape starts (and ends) here
+    shape_size: float = 0.0
+    shape_angle: float = 0.0
+    shape_t0: float = 0.0
+    shape_period: float = 3.0
+    lost_cued: bool = False
+
+
+def _shape_offset(shape: str, u: float, a: float) -> tuple[float, float]:
+    """Point ``u`` (0..1) along a shape of size ``a`` that starts and ends at (0, 0)."""
+    w = 2 * math.pi * u
+    if shape == "eight":
+        return a * math.sin(w), 0.5 * a * math.sin(2 * w)
+    if shape == "circle":
+        return a * (math.cos(w) - 1.0), a * math.sin(w)
+    side, k = 4 * u, int(4 * u) % 4  # square with a corner at the start
+    f = side - int(side)
+    corners = [(0.0, 0.0), (a, 0.0), (a, a), (0.0, a), (0.0, 0.0)]
+    (x0, y0), (x1, y1) = corners[k], corners[k + 1]
+    return x0 + f * (x1 - x0), y0 + f * (y1 - y0)
 
 
 @dataclass
@@ -132,6 +154,7 @@ class Game:
         self._stop_requested = False
         self._last_tick: float | None = None
         self.laser_off_reason: str | None = None
+        self.cues: list[str] = []  # things to say (start, chase, near, shape, lost); main plays and clears them
         self._lit = False  # the game had the laser on last tick
         self._ok_since: float | None = None  # since when the laser could be on
         self.status = Status()
@@ -211,7 +234,12 @@ class Game:
 
     # --- playing ---
 
+    def cue(self, what: str) -> None:
+        if len(self.cues) < 5:
+            self.cues.append(what)
+
     def _start_game(self, now: float, cat: CatObs, s: Settings) -> None:
+        self.cue("start")
         self._manual_start_until = None
         self.state = State.PLAYING
         dot = self._pick_waypoint(cat.xy, cat.xy, s)
@@ -312,7 +340,7 @@ class Game:
     def _set_mode(self, mode: Mode, now: float, cat_xy: Vec, s: Settings) -> None:
         p = self._play
         assert p is not None
-        p.mode, p.waypoint, p.wiggle_center, p.dark = mode, None, None, False
+        p.mode, p.waypoint, p.wiggle_center, p.dark, p.shape = mode, None, None, False, None
         if mode == Mode.DART:
             p.waypoint = self._pick_waypoint(cat_xy, p.dot, s)
             p.speed, p.mode_until = self.rng.uniform(0.6, 1.0), now + 3.0
@@ -328,6 +356,14 @@ class Game:
             target = p.dot + self.rng.uniform(0.12, 0.3) * self._unit(self.rng.uniform(-math.pi, math.pi))
             p.waypoint = target if self._good_spot(target, cat_xy, s, LURE_CONE_DEG) else None
             p.speed, p.mode_until = self.rng.uniform(0.08, 0.16), now + self.rng.uniform(2.0, 4.0)
+        elif mode == Mode.SHAPE:
+            p.shape = self.rng.choice(["eight", "square", "circle"])
+            p.shape_origin, p.shape_t0 = p.dot.copy(), now
+            p.shape_size = self.rng.uniform(0.12, 0.2)
+            p.shape_angle = self.rng.uniform(-math.pi, math.pi)
+            p.shape_period = self.rng.uniform(2.5, 3.5)
+            p.speed, p.mode_until = 0.0, now + p.shape_period * self.rng.choice([1, 2])
+            self.cue("shape")
         elif mode == Mode.WIGGLE:
             p.wiggle_center = p.dot.copy()
             p.speed, p.mode_until = 0.0, now + self.rng.uniform(1.0, 2.0)
@@ -355,9 +391,11 @@ class Game:
             p.mode_until = now + self.rng.uniform(1.2, 2.2)
             return
         choice = self.rng.choices(
-            [Mode.DART, Mode.PAUSE, Mode.CREEP, Mode.WIGGLE], weights=[40, 15, 20, 25]  # HIDE only when cornered
-        )[0]
+            [Mode.DART, Mode.PAUSE, Mode.CREEP, Mode.WIGGLE, Mode.SHAPE], weights=[35, 12, 15, 20, 18]
+        )[0]  # (HIDE only when cornered)
         self._set_mode(choice, now, cat_xy, s)
+        if choice == Mode.DART:
+            self.cue("chase")
 
     def _play_tick(self, now: float, wall: dt.datetime, cat: CatObs | None, cat_fresh: bool, s: Settings) -> Command:
         p = self._play
@@ -371,12 +409,19 @@ class Game:
 
         if not cat_fresh and now - p.last_cat_seen > CAT_WAIT_S:
             p.mode_until += self._dt  # the current move resumes when the cat is back
+            if p.shape is not None:
+                p.shape_t0 += self._dt
+            if not p.lost_cued:
+                p.lost_cued = True
+                self.cue("lost")
             yaw, pitch = aiming.aim(self.laser_model(s), p.dot, s.floor_z, s.laser_yaw_offset_deg, s.laser_pitch_offset_deg)
             on = self._beam_ok(p.dot, pitch, s)  # the dot stays lit where it is, for the cat to come back to
             self.laser_off_reason = None if on else "dot out of reach"
             return Command(yaw, pitch, (0.0, 0.0), on, p.dot.copy(), State.PLAYING, p.mode)
 
         cat_xy = cat.xy if cat is not None else p.dot
+        if cat_fresh:
+            p.lost_cued = False
         if not s.nonstop and now >= p.ends - LAND_S and p.mode != Mode.LAND:
             self._set_mode(Mode.LAND, now, cat_xy, s)
         elif cat_fresh and p.mode not in (Mode.FLEE, Mode.LAND, Mode.HIDE):
@@ -385,6 +430,7 @@ class Game:
             nearly = unsafe or not self._is_safe(p.dot, cat_xy, s, margin=EARLY_ESCAPE_M)
             if too_close or nearly:
                 self._set_mode(Mode.FLEE, now, cat_xy, s)
+                self.cue("near")
                 if p.mode == Mode.FLEE:
                     p.dark = False  # the dot runs away visibly; it never vanishes
             elif not self._in_view(p.dot, cat_xy, LURE_CONE_DEG) and p.mode != Mode.DART:
@@ -409,6 +455,14 @@ class Game:
                 r = float(np.hypot(*p.dot))
                 if 1e-6 < r < MIN_DOT_RANGE_M:  # a straight path between two spots can cut inside the ring
                     p.dot = p.dot * (MIN_DOT_RANGE_M / r)
+        elif p.mode == Mode.SHAPE and p.shape_origin is not None and p.shape is not None:
+            u = ((now - p.shape_t0) / p.shape_period) % 1.0
+            off = _shape_offset(p.shape, u, p.shape_size)
+            c, sn = math.cos(p.shape_angle), math.sin(p.shape_angle)
+            p.dot = p.shape_origin + np.array([c * off[0] - sn * off[1], sn * off[0] + c * off[1]])
+            r = float(np.hypot(*p.dot))
+            if 1e-6 < r < MIN_DOT_RANGE_M:
+                p.dot = p.dot * (MIN_DOT_RANGE_M / r)
         elif p.mode == Mode.WIGGLE and p.wiggle_center is not None:
             # Slow enough that the head really follows (a 6 Hz jitter was smoothed away to nothing).
             phase = 2 * math.pi * 1.5 * now

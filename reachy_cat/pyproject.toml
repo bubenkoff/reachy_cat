@@ -12,6 +12,7 @@ requires-python = ">=3.10"
 dependencies = [
     "reachy-mini[opencv]",
     "pyserial",
+    "requests",
 ]
 keywords = ["reachy-mini-app", "cat", "laser", "pet"]
 

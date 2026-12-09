@@ -26,6 +26,7 @@ from .config import Store, in_quiet_hours
 from .game import Game, State
 from .laser import Laser, VirtualLaser, open_laser
 from .perception import Perception
+from .voice import Voice
 from .web import register_routes
 
 log = logging.getLogger(__name__)
@@ -101,6 +102,7 @@ class ReachyCat(ReachyMiniApp):
         last_press = 0.0
         play_reasons: collections.Counter = collections.Counter()  # per game: laser on / why off
         last_play_log = 0.0
+        voice = Voice()
         perception.start()
         log.info("Reachy Cat running; open %s", self.custom_app_url)
         try:
@@ -125,6 +127,10 @@ class ReachyCat(ReachyMiniApp):
                     cmd = game.tick(now, dt.datetime.now(), perception.latest_cat(), s)
                     target_yaw, target_pitch = cmd.yaw_deg, cmd.pitch_deg
                     antennas, dot_xy, want_laser = cmd.antennas, cmd.dot_xy, cmd.laser_on
+                    for c in game.cues:
+                        if s.voice:
+                            voice.say(c, now)
+                    game.cues.clear()
                     st = game.status
                     text = st.state + (f" / {st.mode}" if st.mode else "")
 

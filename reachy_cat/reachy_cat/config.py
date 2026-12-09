@@ -33,6 +33,7 @@ class Settings(BaseModel):
         description="Non-stop play (for practising the game): plays whenever the cat is in view, "
         "with no time limit, no rest between games and no daily limit",
     )
+    voice: bool = Field(True, description="Cheer the cat on with short spoken phrases during play")
     quiet_start: str = Field("23:00", pattern=r"^\d{2}:\d{2}$", description="No automatic games from...")
     quiet_end: str = Field("08:00", pattern=r"^\d{2}:\d{2}$", description="...until")
 
