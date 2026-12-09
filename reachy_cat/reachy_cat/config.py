@@ -27,6 +27,7 @@ class Settings(BaseModel):
     auto_mode: bool = Field(True, description="Start games by itself when the cat shows up")
     game_minutes: float = Field(4.0, ge=0.5, le=15)
     cooldown_minutes: float = Field(30.0, ge=0, le=24 * 60)
+    lure_minutes: float = Field(2.0, ge=0.5, le=30, description="Play now with no cat in view: lure it this long")
     max_games_per_day: int = Field(6, ge=0, le=50)
     nonstop: bool = Field(
         False,
@@ -35,6 +36,11 @@ class Settings(BaseModel):
     )
     voice: bool = Field(True, description="Cheer the cat on with short spoken phrases during play")
     voice_gap_s: float = Field(15.0, ge=3, le=600, description="At most one phrase this often (seconds)")
+    voice_volume: int = Field(100, ge=5, le=100, description="Voice loudness, percent")
+    voice_prompt: str = Field(
+        "", max_length=500,
+        description="What the phrases should be like, for generating them (e.g. short and funny, for a lazy old cat)",
+    )
     voice_language: str = Field(
         "Ukrainian", min_length=2, max_length=40,
         description="Language the robot cheers in (any language the voice can speak, e.g. Ukrainian, English, Polish)",

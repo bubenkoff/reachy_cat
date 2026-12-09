@@ -26,6 +26,10 @@ class ApiKey(BaseModel):
     key: str = Field(max_length=500)  # '' removes it
 
 
+class PhrasePrompt(BaseModel):
+    prompt: str = Field("", max_length=500)
+
+
 class Tap(BaseModel):
     x: float = Field(ge=0, le=1)  # position on the live picture, 0..1 from the left
     y: float = Field(ge=0, le=1)  # 0..1 from the top
@@ -85,6 +89,19 @@ def register_routes(
     @app.get("/api/settings/schema")
     def settings_schema() -> dict[str, Any]:
         return Settings.model_json_schema()
+
+    @app.post("/api/voice/generate")
+    def generate_phrases(body: PhrasePrompt) -> dict[str, Any]:
+        """Write new phrases from the owner's description, save them (and the description), voice them."""
+        if voice is None:
+            raise HTTPException(503, "voice unavailable")
+        try:
+            new = voice.generate_phrases(store.settings.voice_language, body.prompt)
+        except Exception as e:
+            raise HTTPException(400, str(e)) from e
+        store.update_settings({"voice_phrases": new, "voice_prompt": body.prompt})
+        _prepare_voice()
+        return {"voice_phrases": new}
 
     def _prepare_voice() -> None:
         if voice is not None:

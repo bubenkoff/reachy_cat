@@ -22,6 +22,16 @@ log = logging.getLogger(__name__)
 SOUNDS = Path(__file__).parent / "sounds"  # <lang>/<cue>_<n>.wav, recorded with macOS `say`
 DAEMON_URL = "http://localhost:8000/api/media/play_sound"
 TTS_URL = "https://api.openai.com/v1/audio/speech"
+CHAT_URL = "https://api.openai.com/v1/chat/completions"
+CHAT_MODEL = "gpt-4o-mini"
+CUE_MEANING = {
+    "seen": "the robot has just noticed the cat walking in",
+    "start": "a laser-dot game is starting",
+    "chase": "the dot dashes off and the cat should chase it",
+    "near": "the cat almost caught the dot",
+    "shape": "the dot is drawing a figure (eight, square, circle) on the floor",
+    "lost": "the cat wandered off and should come back",
+}
 TTS_MODEL = "gpt-4o-mini-tts"
 TTS_VOICE = "coral"
 TTS_TONE = (
@@ -198,8 +208,39 @@ class Voice:
                 self.tts_error = f"Voice preparation failed: {e}"
                 log.warning("%s", self.tts_error)
 
+    def generate_phrases(self, language: str, prompt: str, per_cue: int = 6) -> dict[str, list[str]]:
+        """New phrases for every moment, written by an OpenAI model from the owner's description."""
+        import json
+
+        key = self._key()
+        if key is None:
+            raise RuntimeError("Save an OpenAI key first")
+        moments = "\n".join(f"- {cue}: {meaning}" for cue, meaning in CUE_MEANING.items())
+        ask = (
+            f"Write short spoken phrases (1-5 words) a robot says to a cat while playing with a laser dot, in "
+            f"{language}. Write {per_cue} per moment. Use {{name}} where the cat's name fits, in about a third of "
+            "them, in the form you would call the cat. Words must suit a cat of either sex.\n"
+            f"Moments:\n{moments}\n"
+            f"Owner's wishes: {prompt.strip() or 'warm, playful, encouraging'}\n"
+            'Answer as JSON: {"seen": [...], "start": [...], "chase": [...], "near": [...], "shape": [...], "lost": [...]}'
+        )
+        r = requests.post(
+            CHAT_URL,
+            headers={"Authorization": f"Bearer {key}"},
+            json={"model": CHAT_MODEL, "messages": [{"role": "user", "content": ask}],
+                  "response_format": {"type": "json_object"}, "temperature": 0.9},
+            timeout=60,
+        )
+        if r.status_code != 200:
+            raise RuntimeError(f"OpenAI {r.status_code}: {r.text[:200]}")
+        data = json.loads(r.json()["choices"][0]["message"]["content"])
+        out = {cue: [str(t).strip()[:80] for t in data.get(cue, []) if str(t).strip()][:12] for cue in CUES}
+        if not all(out.values()):
+            raise RuntimeError("The model's answer missed some moments; try again")
+        return out
+
     def say(self, cue: str, now: float | None = None, min_gap_s: float = 15.0, lang: str = "Ukrainian",
-            name: str = "", custom: dict[str, list[str]] | None = None) -> bool:
+            name: str = "", custom: dict[str, list[str]] | None = None, volume: int = 100) -> bool:
         """Play a random phrase for ``cue`` (seen, start, chase, near, shape, lost) unless one played lately."""
         now = time.monotonic() if now is None else now
         if now - self._last < (3.0 if cue == "seen" else min_gap_s):  # always greet the cat
@@ -215,11 +256,19 @@ class Voice:
             return False
         self._last = now
         path = self.rng.choice(files)
-        threading.Thread(target=self._play, args=(path,), daemon=True, name="voice").start()
+        threading.Thread(target=self._play, args=(path, volume), daemon=True, name="voice").start()
         return True
 
-    def _play(self, path: Path) -> None:
+    def _play(self, path: Path, volume: int = 100) -> None:
         try:
+            if volume < 100:  # a quieter copy (the daemon plays files as they are)
+                import soundfile as sf
+
+                data, sr = sf.read(str(path), dtype="float32")
+                quiet = self.cache_dir / f"play-{threading.get_ident()}.wav"
+                self.cache_dir.mkdir(parents=True, exist_ok=True)
+                sf.write(str(quiet), data * (volume / 100.0), sr, format="WAV", subtype="PCM_16")
+                path = quiet
             r = requests.post(self.url, json={"file": str(path)}, timeout=3)
             if r.status_code >= 400:
                 log.warning("play_sound %s: %s %s", path.name, r.status_code, r.text[:200])

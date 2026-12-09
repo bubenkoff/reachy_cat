@@ -57,7 +57,6 @@ main {
 .badge.laser { background: var(--red); }
 
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
-.actions p { grid-column: 1 / -1; margin: 0; }
 
 button {
     min-height: 48px;
@@ -85,7 +84,7 @@ summary { font-weight: 600; min-height: 32px; cursor: pointer; }
 }
 .grid label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; color: var(--muted); }
 
-input[type="number"], input[type="time"], input[type="text"] {
+input[type="number"], input[type="time"], input[type="text"], input[type="password"], textarea {
     min-height: 44px;
     border-radius: 10px;
     border: 1px solid #555;
@@ -111,3 +110,22 @@ button:disabled { opacity: 0.5; }
 .verdict.good { background: #b8e986; color: #000; }
 .verdict.adjust { background: var(--accent); color: #000; }
 select { min-height: 44px; border-radius: 10px; border: 1px solid #555; background: #1d1b22; color: var(--text); padding: 0 0.6rem; font-size: 1rem; }
+
+/* Layout of the settings cards */
+details.card > summary { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; font-size: 1.05rem; }
+details.card > summary .sum { font-weight: 400; color: var(--muted); font-size: 0.9rem; text-align: right; }
+details.card[open] > summary { margin-bottom: 0.4rem; }
+h3 { font-size: 0.95rem; margin: 1.2rem 0 0.2rem; color: var(--text); }
+textarea { width: 100%; padding: 0.6rem; font: inherit; font-size: 1rem; resize: vertical; margin-top: 0.4rem; }
+input[type="password"] { flex: 1; min-width: 0; }
+.inline { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin: 0.6rem 0; }
+.inline button { padding: 0 1.1rem; }
+button { background: #e9e6ef; }
+button.quiet { background: transparent; color: var(--muted); border: 1px solid #555; }
+.status { margin: 0.5rem 0 0; font-weight: 600; min-height: 1.2em; }
+.play .actions { display: grid; grid-template-columns: 2fr 1fr; gap: 0.6rem; }
+.play #start { font-size: 1.2rem; }
+input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--accent); }
+output { color: var(--text); font-weight: 600; }
+#phrase-editors label { display: block; margin-top: 0.8rem; font-size: 0.9rem; color: var(--muted); }
+code { background: #1d1b22; padding: 0 0.3rem; border-radius: 4px; }

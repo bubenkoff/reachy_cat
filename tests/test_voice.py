@@ -20,7 +20,7 @@ def test_say_rate_limit_and_key_file(tmp_path: Path, monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     played = []
     v = Voice(tmp_path / "openai_key", cache_dir=tmp_path / "cache")
-    v._play = played.append  # type: ignore[method-assign]
+    v._play = lambda path, volume=100: played.append(path)  # type: ignore[method-assign]
     monkeypatch.setattr("threading.Thread", lambda target, args, **kw: type("T", (), {"start": lambda self: target(*args)})())
     assert v.say("chase", now=100.0, min_gap_s=15)
     assert not v.say("chase", now=105.0, min_gap_s=15)  # too soon

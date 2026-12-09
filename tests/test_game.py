@@ -174,7 +174,7 @@ def test_nonstop_play_has_no_time_limit_rest_or_daily_limit(store):
 
 
 def test_manual_start_without_a_cat_plays_to_attract_one(store):
-    s = Settings(auto_mode=False)
+    s = Settings(auto_mode=False, lure_minutes=2)
     game = Game(store, random.Random(6))
     game.request_start(0.0)
     cmds = run(game, s, 100, cat_visible=False)

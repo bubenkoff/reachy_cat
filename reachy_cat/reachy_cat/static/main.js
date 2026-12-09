@@ -1,8 +1,8 @@
 // Reachy Cat phone UI: polls /api/status, edits settings, starts/stops games.
 
 const $ = (id) => document.getElementById(id);
-const NUMBER_FIELDS = ["game_minutes", "cooldown_minutes", "max_games_per_day", "robot_height_m",
-    "max_range_m", "laser_duty", "laser_yaw_offset_deg", "laser_pitch_offset_deg", "voice_gap_s"];
+const NUMBER_FIELDS = ["game_minutes", "lure_minutes", "cooldown_minutes", "max_games_per_day", "robot_height_m",
+    "max_range_m", "laser_duty", "laser_yaw_offset_deg", "laser_pitch_offset_deg", "voice_gap_s", "voice_volume"];
 const TEXT_FIELDS = ["quiet_start", "quiet_end", "laser_port", "laser_mount", "cat_name", "voice_language"];
 const HEAD_ON_FLOOR_M = 0.177; // head (laser) height when the robot stands on the floor
 const BOOL_FIELDS = ["auto_mode", "nonstop", "voice", "fake_cat", "auto_recalibrate"];
@@ -34,8 +34,8 @@ function showPhrases(settings, defaults) {
 
 function showVoice(v) {
     if (!v) return;
-    $("voice-info").textContent = !v.key_set ? "No key: recorded voice."
-        : v.tts_error ? v.tts_error : `Key saved · phrases ready ${v.tts_phrases}`;
+    $("voice-info").textContent = !v.key_set ? "No key saved: the built-in voice plays."
+        : v.tts_error ? "⚠️ " + v.tts_error : `✓ Key saved · phrases voiced: ${v.tts_phrases}`;
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -45,6 +45,16 @@ document.addEventListener("DOMContentLoaded", () => {
             own[cue] = $("ph-" + cue).value.split("\n").map((t) => t.trim()).filter(Boolean);
         }
         try { await api("/api/settings", { voice_phrases: own }); showError(null); } catch (e) { showError(e.message); }
+    });
+    $("phrases-generate").addEventListener("click", async () => {
+        $("generate-info").textContent = "Writing phrases…";
+        try {
+            await api("/api/voice/generate", { prompt: $("voice_prompt").value });
+            phrasesShown = false;
+            $("generate-info").textContent = "Done: new phrases saved and being voiced.";
+            showError(null);
+            poll();
+        } catch (e) { $("generate-info").textContent = ""; showError(e.message); }
     });
     $("phrases-reset").addEventListener("click", async () => {
         phrasesShown = false;
@@ -57,6 +67,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const h = Math.round((HEAD_ON_FLOOR_M + Number(surface.value || 0) / 100) * 1000) / 1000;
         try { await api("/api/settings", { robot_height_m: h }); showError(null); } catch (e) { showError(e.message); }
     });
+    $("voice_volume").addEventListener("input", () => { $("volume-out").textContent = `${$("voice_volume").value}%`; });
     $("openai-key-save").addEventListener("click", async () => {
         try {
             showVoice(await api("/api/voice/key", { key: $("openai-key").value }));
@@ -87,6 +98,7 @@ function fmtSeconds(s) {
 function render(st) {
     showVoice(st.voice);
     if (st.voice) showPhrases(st.settings, st.voice.defaults);
+    if (document.activeElement !== $("voice_prompt")) $("voice_prompt").value = st.settings.voice_prompt || "";
     if (editing !== "surface_cm") {
         $("surface_cm").value = Math.max(0, Math.round((st.settings.robot_height_m - HEAD_ON_FLOOR_M) * 100));
     }
@@ -97,12 +109,18 @@ function render(st) {
     $("cat-badge").classList.toggle("on", st.cat_visible);
     $("laser-badge").textContent = st.laser_on ? "laser on" : "laser off";
     $("laser-badge").classList.toggle("laser", st.laser_on);
-    $("games-today").textContent = st.games_today;
+    const s = st.settings;
+    $("games-summary").textContent = `${st.games_today} today · ` + (s.nonstop ? "non-stop" : s.auto_mode ? "automatic" : "manual");
+    $("voice-summary").textContent = !s.voice ? "off" : (s.cat_name ? `${s.cat_name} · ` : "") + `${s.voice_language} · ${s.voice_volume}%`;
+    $("volume-out").textContent = `${s.voice_volume}%`;
+    $("play-hint").textContent = s.nonstop
+        ? `Starts right away. No cat in view: lures it for ${s.lure_minutes} min; with the cat it plays until you press Stop or the cat leaves.`
+        : `Starts right away. No cat in view: lures it for ${s.lure_minutes} min; once the cat comes, a ${s.game_minutes}-min game.`;
 
-    let info = st.state === "playing" && st.game_seconds_left != null
-        ? `Game ends in ${fmtSeconds(st.game_seconds_left)}`
+    let info = st.luring_seconds_left != null ? `Luring the cat · ${fmtSeconds(st.luring_seconds_left)} left`
+        : st.state === "playing" && st.game_seconds_left != null ? `Playing · ${fmtSeconds(st.game_seconds_left)} left`
         : st.state === "playing" ? "Playing (non-stop)"
-        : st.manual_start_pending ? "Waiting for the cat to show up…" : "";
+        : st.manual_start_pending ? "Starting…" : "";
     if (st.state === "playing" && !st.laser_on && st.laser_off_reason) info += ` · laser off: ${st.laser_off_reason}`;
     $("game-info").textContent = info;
     $("auto-info").textContent = st.settings.nonstop ? "Non-stop: plays whenever the cat is in view."

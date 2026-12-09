@@ -130,7 +130,7 @@ class ReachyCat(ReachyMiniApp):
                     antennas, dot_xy, want_laser = cmd.antennas, cmd.dot_xy, cmd.laser_on
                     for c in game.cues:
                         if s.voice:
-                            voice.say(c, now, s.voice_gap_s, s.voice_language, s.cat_name, s.voice_phrases)
+                            voice.say(c, now, s.voice_gap_s, s.voice_language, s.cat_name, s.voice_phrases, s.voice_volume)
                     game.cues.clear()
                     st = game.status
                     text = st.state + (f" / {st.mode}" if st.mode else "")

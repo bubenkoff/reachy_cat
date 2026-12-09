@@ -37,7 +37,6 @@ CAT_WAIT_S = CAT_KEEP_S  # cat out of view this long: laser off, head still, unt
 SPOT_CONFIRM_S = 1.0  # the cat must be seen this long before a game starts
 GREET_AFTER_S = 60.0  # say hello when the cat shows up after being away this long
 MANUAL_START_WAIT_S = 30.0  # a manual start waits this long for the cat to show up
-ATTRACT_S = 120.0  # a manual start with no cat in view plays this long to attract one
 ATTRACT_SPOT = (0.9, 0.0)  # where a pretend cat is while attracting: the dot plays around it
 MIN_GAME_TO_COUNT_S = 20.0
 MAX_PITCH_DEG = 35.0  # head never looks down more steeply than this
@@ -106,6 +105,7 @@ class Status:
     games_today: int = 0
     auto_start: str = ""
     manual_start_pending: bool = False
+    luring_seconds_left: float | None = None  # Play now with no cat yet: how long it keeps luring
     laser_off_reason: str | None = None  # while playing: why the laser is off right now
 
 
@@ -218,7 +218,8 @@ class Game:
             if self._manual_start_until is not None:  # pressed Play: start right away and lure the cat in
                 self._start_game(now, CatObs(now, np.array(ATTRACT_SPOT)), s)
                 assert self._play is not None
-                self._play.attract_until = now + ATTRACT_S
+                # Lure for lure_minutes; when the cat comes, a normal game (game_minutes) starts from then.
+                self._play.attract_until = self._play.ends = now + s.lure_minutes * 60
                 return Command(0.0, max(s.min_pitch_deg, 15.0), (0.0, 0.0), False, None, State.PLAYING)
             if not s.auto_mode and self._manual_start_until is None:
                 # Not looking for a game: hold still, looking a little down.
@@ -418,6 +419,9 @@ class Game:
             p.last_cat_seen = max(p.last_cat_seen, cat.t)
         out_of_time = now >= p.ends and not s.nonstop
         attracting = now < p.attract_until
+        if attracting and cat_fresh and cat is not None and cat.t > p.started:  # lured it: now the real game
+            p.attract_until, attracting = now, False
+            p.ends = now + s.game_minutes * 60
         cat_lost = now - p.last_cat_seen > CAT_LOST_END_S and not attracting
         if self._stop_requested or out_of_time or cat_lost:
             self._end_game(wall, now)
@@ -509,5 +513,7 @@ class Game:
             games_today=self.store.games_today(wall),
             auto_start="ready" if blocker is None else blocker,
             manual_start_pending=self._manual_start_until is not None,
+            luring_seconds_left=(self._play.attract_until - now)
+            if self._play and now < self._play.attract_until else None,
             laser_off_reason=self.laser_off_reason if self.state == State.PLAYING else None,
         )
