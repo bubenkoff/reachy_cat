@@ -35,6 +35,8 @@ class Settings(BaseModel):
     )
     voice: bool = Field(True, description="Cheer the cat on with short spoken phrases during play")
     voice_gap_s: float = Field(15.0, ge=3, le=600, description="At most one phrase this often (seconds)")
+    voice_language: Literal["uk", "en"] = Field("uk", description="Language the robot cheers in")
+    cat_name: str = Field("", max_length=40, description="The cat's name, as you call it (used in the voice)")
     quiet_start: str = Field("23:00", pattern=r"^\d{2}:\d{2}$", description="No automatic games from...")
     quiet_end: str = Field("08:00", pattern=r"^\d{2}:\d{2}$", description="...until")
 

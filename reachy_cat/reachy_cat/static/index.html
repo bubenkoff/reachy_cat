@@ -69,6 +69,8 @@
                 <span>Cheer the cat on with the voice during play</span>
             </label>
             <label>Talk at most every (seconds)<input type="number" id="voice_gap_s" step="5" min="3" max="600"></label>
+            <label>Cat's name, as you call it<input type="text" id="cat_name" maxlength="40" placeholder="e.g. Мурчику"></label>
+            <label>Voice language<select id="voice_language"><option value="uk">Українська</option><option value="en">English</option></select></label>
             <div class="voice-key">
                 <label>OpenAI key for a natural voice (optional; stored only on the robot)
                     <input type="password" id="openai-key" autocomplete="off" placeholder="sk-...">
@@ -95,6 +97,7 @@
             <summary>Robot &amp; laser setup</summary>
             <div class="grid">
                 <label>Laser is mounted<select id="laser_mount"><option value="left">on the robot's left side</option><option value="right">on the robot's right side</option><option value="top">on top of the head</option></select></label>
+                <label>Robot stands on something this high (cm; 0 = on the floor)<input type="number" id="surface_cm" step="1" min="0" max="180"></label>
                 <label>Head height above floor (m; 0.177 on the floor)<input type="number" id="robot_height_m" step="0.001" min="0.05" max="2"></label>
                 <label>Max dot distance (m)<input type="number" id="max_range_m" step="0.1" min="0.3" max="5"></label>
                 <label>Laser brightness (max 20%)<input type="number" id="laser_duty" step="0.01" min="0.01" max="0.2"></label>

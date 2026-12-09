@@ -86,10 +86,16 @@ def register_routes(
     def settings_schema() -> dict[str, Any]:
         return Settings.model_json_schema()
 
+    def _prepare_voice() -> None:
+        if voice is not None:
+            voice.prepare(store.settings.voice_language, store.settings.cat_name)
+
     @app.post("/api/settings")
     def update_settings(changes: dict[str, Any]) -> dict[str, Any]:
         try:
-            return store.update_settings(changes).model_dump()
+            new = store.update_settings(changes).model_dump()
+            _prepare_voice()
+            return new
         except ValidationError as e:
             raise HTTPException(status_code=422, detail=e.errors(include_url=False)) from e
 

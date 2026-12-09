@@ -35,6 +35,7 @@ CAT_KEEP_S = 6.0  # once on, it stays on through detection gaps this long: a bli
 CAT_LOST_END_S = 15.0  # end the game if the cat is gone this long
 CAT_WAIT_S = CAT_KEEP_S  # cat out of view this long: laser off, head still, until it's back
 SPOT_CONFIRM_S = 1.0  # the cat must be seen this long before a game starts
+GREET_AFTER_S = 60.0  # say hello when the cat shows up after being away this long
 MANUAL_START_WAIT_S = 30.0  # a manual start waits this long for the cat to show up
 ATTRACT_S = 120.0  # a manual start with no cat in view plays this long to attract one
 ATTRACT_SPOT = (0.9, 0.0)  # where a pretend cat is while attracting: the dot plays around it
@@ -157,6 +158,7 @@ class Game:
         self._stop_requested = False
         self._last_tick: float | None = None
         self.laser_off_reason: str | None = None
+        self._cat_last_seen: float | None = None  # for greeting the cat when it shows up
         self.cues: list[str] = []  # things to say (start, chase, near, shape, lost); main plays and clears them
         self._lit = False  # the game had the laser on last tick
         self._ok_since: float | None = None  # since when the laser could be on
@@ -194,6 +196,10 @@ class Game:
         self._dt = 0.02 if self._last_tick is None else min(max(now - self._last_tick, 0.0), 0.1)
         self._last_tick = now
         cat_fresh = cat is not None and now - cat.t <= CAT_FRESH_S
+        if cat_fresh:
+            if self._cat_last_seen is None or now - self._cat_last_seen > GREET_AFTER_S:
+                self.cue("seen")
+            self._cat_last_seen = now
         if self.state == State.WATCHING:
             cmd = self._watch(now, wall, cat if cat_fresh else None, s)
         else:

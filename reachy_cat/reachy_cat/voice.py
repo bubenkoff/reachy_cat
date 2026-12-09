@@ -1,8 +1,8 @@
 """Short spoken cheers during play, played on the robot's speaker by the daemon.
 
-With an OpenAI API key (entered on the app page, kept in ~/.config/reachy_cat/openai_key) the phrases
-are spoken by OpenAI's text-to-speech, made once and cached on the robot. Without one, or until a
-phrase is ready, pre-recorded phrases (macOS voice "Lesya") play instead.
+With an OpenAI API key (entered on the app page, kept in ~/.config/reachy_cat/openai_key) the phrases,
+including ones with the cat's name, are spoken by OpenAI's text-to-speech, made once and cached on
+the robot. Without one, or until a phrase is ready, pre-recorded phrases (no name) play instead.
 """
 
 from __future__ import annotations
@@ -19,23 +19,67 @@ import requests
 
 log = logging.getLogger(__name__)
 
-SOUNDS = Path(__file__).parent / "sounds"  # <cue>_<n>.wav, recorded with macOS `say -v Lesya`
+SOUNDS = Path(__file__).parent / "sounds"  # <lang>/<cue>_<n>.wav, recorded with macOS `say`
 DAEMON_URL = "http://localhost:8000/api/media/play_sound"
 TTS_URL = "https://api.openai.com/v1/audio/speech"
 TTS_MODEL = "gpt-4o-mini-tts"
 TTS_VOICE = "coral"
-TTS_STYLE = (
-    "Speak Ukrainian. You are playing with a cat: warm, playful, excited, a bit high-pitched, "
-    "like an owner cheering their cat on. Short and lively."
-)
-
-PHRASES: dict[str, list[str]] = {
-    "start": ["Кицю, дивись!", "Кіс-кіс-кіс!", "Ой, що це там?", "Глянь, що тут!", "Хто це в нас бігає?"],
-    "chase": ["Лови!", "Ну ж бо, лови!", "Швидше!", "Хапай!", "Біжи, біжи!", "Ось вона, лови!", "Тримай її!"],
-    "near": ["Майже!", "Молодець!", "Ай, втекла!", "Ще трошки!", "Розумниця!", "Оце так стрибок!"],
-    "shape": ["Дивись, дивись!", "Ого, що робить!", "Дивись, кружляє!", "Слідкуй!"],
-    "lost": ["Кіс-кіс, де ти?", "Кицю, повертайся!", "Ти куди пішла?", "Іди сюди, тут цікаво!"],
+TTS_STYLE = {
+    "uk": "Speak Ukrainian. ",
+    "en": "Speak English. ",
 }
+TTS_TONE = (
+    "You are playing with a cat: warm, playful, excited, a bit high-pitched, like an owner cheering "
+    "their cat on. Short, lively and loud."
+)
+LOUD_RMS = 0.25  # phrases are made this loud (the speaker is already at 100%; TTS comes out quiet)
+
+# {name} phrases are used only when the cat's name is set. Words fit a cat of either sex.
+PHRASES: dict[str, dict[str, list[str]]] = {
+    "uk": {
+        "seen": ["О, кицю бачу!", "Привіт, кицю!", "Хто це прийшов?", "{name}, привіт!", "{name}, я тебе бачу!"],
+        "start": ["Кицю, дивись!", "Кіс-кіс-кіс!", "Ой, що це там?", "Глянь, що тут!", "{name}, дивись!",
+                  "{name}, ходи гратися!"],
+        "chase": ["Лови!", "Ну ж бо, лови!", "Швидше!", "Хапай!", "Біжи, біжи!", "Ось вона, лови!",
+                  "{name}, лови!", "{name}, хапай!"],
+        "near": ["Майже!", "Браво!", "Ай, втекла!", "Ще трошки!", "Оце так стрибок!", "{name}, майже!",
+                 "{name}, браво!"],
+        "shape": ["Дивись, дивись!", "Ого, що робить!", "Дивись, кружляє!", "Слідкуй!", "{name}, дивись!"],
+        "lost": ["Кіс-кіс, де ти?", "Кицю, повертайся!", "Ти куди?", "Іди сюди, тут цікаво!", "{name}, де ти?",
+                 "{name}, кіс-кіс-кіс!"],
+    },
+    "en": {
+        "seen": ["Oh, I see a kitty!", "Hi, kitty!", "Look who's here!", "Hi, {name}!", "{name}, I see you!"],
+        "start": ["Kitty, look!", "Here, kitty kitty!", "Ooh, what's that?", "Look what's here!", "{name}, look!",
+                  "{name}, let's play!"],
+        "chase": ["Get it!", "Come on, catch it!", "Faster!", "Grab it!", "Run, run!", "There it is, get it!",
+                  "{name}, get it!", "{name}, grab it!"],
+        "near": ["Almost!", "Bravo!", "Oops, it got away!", "So close!", "What a jump!", "{name}, almost!",
+                 "Good job, {name}!"],
+        "shape": ["Look, look!", "Wow, look at that!", "Look, it's spinning!", "Watch it!", "{name}, watch!"],
+        "lost": ["Kitty, where are you?", "Come back, kitty!", "Where did you go?", "Come here, it's fun!",
+                 "{name}, where are you?", "{name}, here kitty kitty!"],
+    },
+}
+
+
+def phrases(lang: str, name: str) -> dict[str, list[str]]:
+    name = name.strip()
+    table = PHRASES.get(lang, PHRASES["uk"])
+    return {cue: [t.format(name=name) for t in texts if name or "{name}" not in t] for cue, texts in table.items()}
+
+
+def make_loud(src: Path, dst: Path) -> None:
+    """Raise the level and soft-limit the peaks, so short phrases carry across a room."""
+    import numpy as np
+    import soundfile as sf
+
+    data, sr = sf.read(str(src), dtype="float32", always_2d=False)
+    rms = float(np.sqrt(np.mean(np.square(data)))) or 1e-6
+    loud = 0.98 * np.tanh(data * (LOUD_RMS / rms) / 0.98)
+    tmp = dst.with_name(dst.name + ".tmp")
+    sf.write(str(tmp), loud, sr, format="WAV", subtype="PCM_16")
+    tmp.replace(dst)
 
 
 class Voice:
@@ -46,12 +90,9 @@ class Voice:
         self.rng = rng or random.Random()
         self.url = url
         self._last = 0.0
-        self._recorded: dict[str, list[Path]] = {}
-        for f in sorted(SOUNDS.glob("*.wav")):
-            self._recorded.setdefault(f.stem.rsplit("_", 1)[0], []).append(f)
         self._making = threading.Lock()
+        self._want: tuple[str, str] = ("uk", "")
         self.tts_error: str | None = None
-        self.prepare()
 
     # --- key -----------------------------------------------------------------------------------------
     def _key(self) -> str | None:
@@ -78,63 +119,82 @@ class Voice:
         with os.fdopen(fd, "w") as f:
             f.write(key)
         self.tts_error = None
-        self.prepare()
+        self.prepare(*self._want)
 
     def status(self) -> dict:
-        made = sum(self._cached(t).exists() for ts in PHRASES.values() for t in ts)
-        total = sum(len(ts) for ts in PHRASES.values())
-        return {"key_set": self.has_key, "tts_phrases": f"{made}/{total}", "tts_error": self.tts_error}
+        texts = [t for ts in phrases(*self._want).values() for t in ts]
+        made = sum(self._loud(self._want[0], t).exists() for t in texts)
+        return {"key_set": self.has_key, "tts_phrases": f"{made}/{len(texts)}", "tts_error": self.tts_error}
 
     # --- phrases -------------------------------------------------------------------------------------
-    def _cached(self, text: str) -> Path:
-        h = hashlib.sha1(f"{TTS_MODEL}|{TTS_VOICE}|{TTS_STYLE}|{text}".encode()).hexdigest()[:16]
+    def _cached(self, lang: str, text: str) -> Path:
+        style = TTS_STYLE.get(lang, "") + TTS_TONE
+        h = hashlib.sha1(f"{TTS_MODEL}|{TTS_VOICE}|{style}|{text}".encode()).hexdigest()[:16]
         return self.cache_dir / f"{h}.wav"
 
-    def prepare(self) -> None:
-        """Make the missing phrases with OpenAI TTS, in the background."""
-        if self.has_key:
-            threading.Thread(target=self._make_all, daemon=True, name="voice-tts").start()
+    def _loud(self, lang: str, text: str) -> Path:
+        return self._cached(lang, text).with_suffix(".loud.wav")
 
-    def _make_all(self) -> None:
-        if not self._making.acquire(blocking=False):
-            return
-        try:
-            self.cache_dir.mkdir(parents=True, exist_ok=True)
-            for texts in PHRASES.values():
-                for text in texts:
-                    key = self._key()
-                    if key is None or self._cached(text).exists():
-                        continue
-                    r = requests.post(
-                        TTS_URL,
-                        headers={"Authorization": f"Bearer {key}"},
-                        json={"model": TTS_MODEL, "voice": TTS_VOICE, "input": text,
-                              "instructions": TTS_STYLE, "response_format": "wav"},
-                        timeout=30,
-                    )
-                    if r.status_code != 200:
-                        self.tts_error = f"OpenAI TTS {r.status_code}: {r.text[:200]}"
-                        log.warning("%s", self.tts_error)
-                        return
-                    tmp = self._cached(text).with_suffix(".tmp")
-                    tmp.write_bytes(r.content)
-                    tmp.replace(self._cached(text))
-            self.tts_error = None
-            log.info("Voice phrases ready (OpenAI TTS)")
-        except Exception as e:
-            self.tts_error = f"OpenAI TTS failed: {e}"
-            log.warning("%s", self.tts_error)
-        finally:
-            self._making.release()
+    def _recorded_loud(self, src: Path) -> Path:
+        return self.cache_dir / "recorded" / src.parent.name / src.name
 
-    def say(self, cue: str, now: float | None = None, min_gap_s: float = 15.0) -> bool:
-        """Play a random phrase for ``cue`` (start, chase, near, shape, lost) unless one played lately."""
+    def prepare(self, lang: str, name: str) -> None:
+        """Get the phrases for this language and name ready (loud copies; OpenAI TTS with a key), in the background."""
+        self._want = (lang, name)
+        threading.Thread(target=self._make_all, args=(lang, name), daemon=True, name="voice-prepare").start()
+
+    def _make_all(self, lang: str, name: str) -> None:
+        with self._making:
+            try:
+                for src in sorted((SOUNDS / lang).glob("*.wav")):
+                    dst = self._recorded_loud(src)
+                    if not dst.exists():
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        make_loud(src, dst)
+                self.cache_dir.mkdir(parents=True, exist_ok=True)
+                for texts in phrases(lang, name).values():
+                    for text in texts:
+                        raw, loud = self._cached(lang, text), self._loud(lang, text)
+                        if loud.exists():
+                            continue
+                        if not raw.exists():
+                            key = self._key()
+                            if key is None:
+                                continue
+                            r = requests.post(
+                                TTS_URL,
+                                headers={"Authorization": f"Bearer {key}"},
+                                json={"model": TTS_MODEL, "voice": TTS_VOICE, "input": text,
+                                      "instructions": TTS_STYLE.get(lang, "") + TTS_TONE, "response_format": "wav"},
+                                timeout=30,
+                            )
+                            if r.status_code != 200:
+                                self.tts_error = f"OpenAI TTS {r.status_code}: {r.text[:200]}"
+                                log.warning("%s", self.tts_error)
+                                return
+                            tmp = raw.with_name(raw.name + ".tmp")
+                            tmp.write_bytes(r.content)
+                            tmp.replace(raw)
+                        make_loud(raw, loud)
+                self.tts_error = None
+                log.info("Voice phrases ready (%s%s)", lang, ", OpenAI TTS" if self.has_key else "")
+            except Exception as e:
+                self.tts_error = f"Voice preparation failed: {e}"
+                log.warning("%s", self.tts_error)
+
+    def say(self, cue: str, now: float | None = None, min_gap_s: float = 15.0, lang: str = "uk",
+            name: str = "") -> bool:
+        """Play a random phrase for ``cue`` (seen, start, chase, near, shape, lost) unless one played lately."""
         now = time.monotonic() if now is None else now
-        if now - self._last < min_gap_s:
+        if now - self._last < (3.0 if cue == "seen" else min_gap_s):  # always greet the cat
             return False
-        made = [self._cached(t) for t in PHRASES.get(cue, [])]
-        made = [p for p in made if p.exists()] if self.has_key else []
-        files = made or self._recorded.get(cue, [])
+        if (lang, name) != self._want:
+            self.prepare(lang, name)
+        made = [self._loud(lang, t) for t in phrases(lang, name).get(cue, [])] if self.has_key else []
+        files = [p for p in made if p.exists()]
+        if not files:  # recorded fallback (loud copy if ready)
+            files = [self._recorded_loud(f) if self._recorded_loud(f).exists() else f
+                     for f in sorted((SOUNDS / lang).glob(f"{cue}_*.wav"))]
         if not files:
             return False
         self._last = now

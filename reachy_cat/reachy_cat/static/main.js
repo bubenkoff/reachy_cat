@@ -3,7 +3,8 @@
 const $ = (id) => document.getElementById(id);
 const NUMBER_FIELDS = ["game_minutes", "cooldown_minutes", "max_games_per_day", "robot_height_m",
     "max_range_m", "laser_duty", "laser_yaw_offset_deg", "laser_pitch_offset_deg", "voice_gap_s"];
-const TEXT_FIELDS = ["quiet_start", "quiet_end", "laser_port", "laser_mount"];
+const TEXT_FIELDS = ["quiet_start", "quiet_end", "laser_port", "laser_mount", "cat_name", "voice_language"];
+const HEAD_ON_FLOOR_M = 0.177; // head (laser) height when the robot stands on the floor
 const BOOL_FIELDS = ["auto_mode", "nonstop", "voice", "fake_cat", "auto_recalibrate"];
 let editing = null; // field the user is typing in: don't overwrite it from polling
 
@@ -20,6 +21,13 @@ function showVoice(v) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+    const surface = $("surface_cm");
+    surface.addEventListener("focus", () => { editing = "surface_cm"; });
+    surface.addEventListener("blur", () => { editing = null; });
+    surface.addEventListener("change", async () => {
+        const h = Math.round((HEAD_ON_FLOOR_M + Number(surface.value || 0) / 100) * 1000) / 1000;
+        try { await api("/api/settings", { robot_height_m: h }); showError(null); } catch (e) { showError(e.message); }
+    });
     $("openai-key-save").addEventListener("click", async () => {
         try {
             showVoice(await api("/api/voice/key", { key: $("openai-key").value }));
@@ -49,6 +57,9 @@ function fmtSeconds(s) {
 
 function render(st) {
     showVoice(st.voice);
+    if (editing !== "surface_cm") {
+        $("surface_cm").value = Math.max(0, Math.round((st.settings.robot_height_m - HEAD_ON_FLOOR_M) * 100));
+    }
     const label = st.state === "playing" ? `playing${st.mode ? " · " + st.mode : ""}` : "watching";
     $("state").textContent = label;
     $("state").className = "chip " + st.state;
