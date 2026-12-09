@@ -34,8 +34,8 @@
             <p id="game-info" class="status"></p>
         </section>
 
-        <details class="card">
-            <summary><span>🎮 Games</span><span id="games-summary" class="sum"></span></summary>
+        <section class="card">
+            <h2 class="card-title"><span>🎮 Games</span><span id="games-summary" class="sum"></span></h2>
             <label class="toggle">
                 <input type="checkbox" id="auto_mode">
                 <span>Start a game by itself when the cat shows up</span>
@@ -57,10 +57,10 @@
                 <label>Quiet until<input type="time" id="quiet_end"></label>
             </div>
             <p id="auto-info" class="muted"></p>
-        </details>
+        </section>
 
-        <details class="card">
-            <summary><span>🗣️ Voice</span><span id="voice-summary" class="sum"></span></summary>
+        <section class="card">
+            <h2 class="card-title"><span>🗣️ Voice</span><span id="voice-summary" class="sum"></span></h2>
             <label class="toggle">
                 <input type="checkbox" id="voice">
                 <span>Talk to the cat during play</span>
@@ -94,10 +94,10 @@
                 <button id="phrases-save">Save phrases</button>
                 <button id="phrases-reset" class="quiet">Back to built-in</button>
             </div>
-        </details>
+        </section>
 
         <section class="card" id="aim-card">
-            <h2>🎯 Laser aim</h2>
+            <h2 class="card-title"><span>🎯 Laser aim</span></h2>
             <p id="cal-info" class="muted"></p>
             <div class="steps">
                 <button id="mount-btn">1 · Mounting helper</button>
@@ -113,16 +113,16 @@
                 <input type="checkbox" id="tap-aim">
                 <span>Test aim: tap the floor in the picture to put the dot there</span>
             </label>
-            <details>
-                <summary>Where does the laser go?</summary>
+            <div class="sub">
+                <h3>Where does the laser go?</h3>
                 <p class="muted">On top of the head or flat against its side, lens forward and level. Set which one
                     under <em>Robot &amp; laser setup</em>. The mounting helper tells you, to the millimetre, how to
                     straighten it. Full guide: <em>mounting.md</em> on GitHub (bubenkoff/reachy_cat).</p>
-            </details>
+            </div>
         </section>
 
-        <details class="card">
-            <summary><span>⚙️ Robot &amp; laser setup</span></summary>
+        <section class="card">
+            <h2 class="card-title"><span>⚙️ Robot &amp; laser setup</span></h2>
             <div class="grid">
                 <label>Laser is mounted<select id="laser_mount"><option value="left">on the robot's left side</option><option value="right">on the robot's right side</option><option value="top">on top of the head</option></select></label>
                 <label>Robot stands on a table this high, cm (0 = floor)<input type="number" id="surface_cm" step="1" min="0" max="180"></label>
@@ -142,7 +142,7 @@
                 <span>Testing: use a simulated cat</span>
             </label>
             <p id="hw-info" class="muted"></p>
-        </details>
+        </section>
 
     </main>
 
