@@ -89,6 +89,13 @@ Setup complete: YES (2026-12-05). HF CLI logged in as the user's account.
   per-port power switching), with only the audio/mic board on it; the hardware doc lists a
   USB-C *output* on the CM4 board; the NFC accessory kit goes in a magnetic slot at the top of
   the head and plugs into the head's USB cable.
+- USB ports (checked 2026-12-09): CM4 → one xHCI port → internal 4-port hub (1a40:0101). Port 1 =
+  audio board; the AtomS3 Lite in the **base USB-C** appeared on port 2 as /dev/ttyACM0
+  (303a:1001). USB2 on the head board (next to SW1 DOWNLOAD/DEBUG) is for connecting a computer
+  to the robot (reflash); a device plugged into it isn't seen. SW1 must stay on DEBUG.
+  On 2026-12-09 the AtomS3 still ran M5Stack's factory demo (not flashed yet; the user is
+  assembling first). Flashing plan: from the robot in a separate venv `~/laser-flash`, with the
+  user's OK for the downloads.
 - `pinctrl get 2-27`: in use are I2C1 (2/3), UART3 (4/5), I2C4 (8/9), UART1 (14/15). GPIO22, 23
   and 24 read high despite a pull-down, so something on the carrier board drives them
   (shutdown/power board): don't touch them. The rest are plain inputs, but whether any reach a

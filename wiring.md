@@ -119,6 +119,14 @@ everything, and the laser module replaces the cat pointer.
                                  (32×24×8 mm, 4.9 g, 650 nm, adjustable focus, LEGO holes)
 ```
 
+Which robot USB port (checked on the robot, 2026-12-09): the **USB-C socket at the back of the
+base**. It carries data: a cable inside runs from it up to the head board, onto the robot's
+internal USB hub (the base's separate power socket is for charging). Plugged in there, the AtomS3
+shows up as `/dev/ttyACM0` (Espressif 303a:1001) and the app finds it by itself. **Not** the
+USB-C marked USB2 on the head board: that one is for connecting a computer *to* the robot
+(reflashing with the SW1 switch on DOWNLOAD; keep SW1 on DEBUG), and a device plugged into it is
+never seen.
+
 Where the Grove cable goes on the AtomS3 Lite: M5Stack calls its Grove socket **"HY2.0-4P"**
 (the same plug). It's the small white 4-pin socket **directly below the USB-C port, on the
 same side**, and the USB-C cable and the Grove cable plug in at the same time. Its wires

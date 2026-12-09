@@ -98,7 +98,8 @@ Run the Grove cable from the socket at the back end of the unit straight back al
 the head, below eye height, under the antenna holder, and down the back of the head to the neck.
 Leave a **loose loop at the neck**: before fixing it, move the head by hand through its full
 range (looking left, right, up, down and turning the body) and check that the cable never gets
-tight. From the neck it goes to the AtomS3 Lite, which plugs into the robot's USB port. Small
+tight. From the neck it goes down to the AtomS3 Lite, which plugs into the USB-C socket at the
+back of the base (not the USB2 socket inside the head; see `wiring.md`). Small
 dabs of tape every few centimetres keep it flat; don't tape it across the seam between the head
 and the body.
 
