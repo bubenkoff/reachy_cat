@@ -315,7 +315,7 @@ class Game:
         p.mode, p.waypoint, p.wiggle_center, p.dark = mode, None, None, False
         if mode == Mode.DART:
             p.waypoint = self._pick_waypoint(cat_xy, p.dot, s)
-            p.speed, p.mode_until = self.rng.uniform(0.35, 0.6), now + 3.0  # slow enough for the head to follow
+            p.speed, p.mode_until = self.rng.uniform(0.6, 1.0), now + 3.0
         elif mode == Mode.FLEE:
             p.waypoint = self._pick_waypoint(cat_xy, p.dot, s, away_from=cat_xy)
             if p.waypoint is None:  # cornered: escape anywhere good
@@ -323,16 +323,16 @@ class Game:
             if p.waypoint is None:  # nowhere better to go: stay and twitch
                 self._set_mode(Mode.WIGGLE, now, cat_xy, s)
                 return
-            p.speed, p.mode_until = 0.7, now + 2.0
+            p.speed, p.mode_until = 1.1, now + 2.0
         elif mode == Mode.CREEP:
             target = p.dot + self.rng.uniform(0.12, 0.3) * self._unit(self.rng.uniform(-math.pi, math.pi))
             p.waypoint = target if self._good_spot(target, cat_xy, s, LURE_CONE_DEG) else None
             p.speed, p.mode_until = self.rng.uniform(0.08, 0.16), now + self.rng.uniform(2.0, 4.0)
         elif mode == Mode.WIGGLE:
             p.wiggle_center = p.dot.copy()
-            p.speed, p.mode_until = 0.0, now + self.rng.uniform(0.6, 1.4)
+            p.speed, p.mode_until = 0.0, now + self.rng.uniform(1.0, 2.0)
         elif mode == Mode.PAUSE:
-            p.speed, p.mode_until = 0.0, now + self.rng.uniform(0.4, 1.8)
+            p.speed, p.mode_until = 0.0, now + self.rng.uniform(0.3, 1.0)
         elif mode == Mode.HIDE:
             p.speed, p.mode_until = 0.0, now + self.rng.uniform(0.8, 2.2)
         elif mode == Mode.LAND:
@@ -355,7 +355,7 @@ class Game:
             p.mode_until = now + self.rng.uniform(1.2, 2.2)
             return
         choice = self.rng.choices(
-            [Mode.DART, Mode.PAUSE, Mode.CREEP, Mode.WIGGLE], weights=[35, 25, 25, 15]  # HIDE only when cornered
+            [Mode.DART, Mode.PAUSE, Mode.CREEP, Mode.WIGGLE], weights=[40, 15, 20, 25]  # HIDE only when cornered
         )[0]
         self._set_mode(choice, now, cat_xy, s)
 
@@ -410,8 +410,9 @@ class Game:
                 if 1e-6 < r < MIN_DOT_RANGE_M:  # a straight path between two spots can cut inside the ring
                     p.dot = p.dot * (MIN_DOT_RANGE_M / r)
         elif p.mode == Mode.WIGGLE and p.wiggle_center is not None:
-            phase = 2 * math.pi * 6.0 * now
-            p.dot = p.wiggle_center + 0.03 * np.array([math.sin(phase), math.cos(1.3 * phase)])
+            # Slow enough that the head really follows (a 6 Hz jitter was smoothed away to nothing).
+            phase = 2 * math.pi * 1.5 * now
+            p.dot = p.wiggle_center + 0.05 * np.array([math.sin(phase), math.cos(1.3 * phase)])
 
         yaw, pitch = aiming.aim(
             self.laser_model(s), p.dot, s.floor_z, s.laser_yaw_offset_deg, s.laser_pitch_offset_deg

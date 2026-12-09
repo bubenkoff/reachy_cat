@@ -31,8 +31,8 @@ from .web import register_routes
 log = logging.getLogger(__name__)
 
 LOOP_HZ = 50.0
-MAX_HEAD_SPEED_DPS = 120.0  # head speed limit (degrees per second)
-MAX_HEAD_ACCEL_DPS2 = 500.0  # and acceleration limit: smooth starts and stops keep the springy antennas calm
+MAX_HEAD_SPEED_DPS = 160.0  # head speed limit (degrees per second)
+MAX_HEAD_ACCEL_DPS2 = 800.0  # and acceleration limit: smooth starts and stops keep the springy antennas calm
 SETTLED_DEG = 3.0
 ARRIVED_DEG = 2.5  # measured head within this of where we want it = it has arrived (with STILL_DEG)
 STILL_DEG = 0.4  # measured head moved less than this over STILL_S = it is still
