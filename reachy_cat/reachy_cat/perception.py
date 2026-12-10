@@ -315,9 +315,12 @@ class Perception:
                 self.fps, frames, fps_t0 = frames / (now - fps_t0), 0, now
             if image is None or self.simulated_camera:
                 time.sleep(0.02)
-            elif not (self.fast_frames() or time.monotonic() - self._preview_wanted <= PREVIEW_IDLE_S):
-                # Nobody needs pictures in between: wait for the next detection instead of grabbing frames.
-                wait = last_detect + 1.0 / self._detect_hz(now) - time.monotonic()
+            elif not self.fast_frames():
+                # Nothing needs every picture: sleep until the next detection (or preview, while watched).
+                due = last_detect + 1.0 / self._detect_hz(now)
+                if time.monotonic() - self._preview_wanted <= PREVIEW_IDLE_S:
+                    due = min(due, last_preview + 1.0 / PREVIEW_HZ)
+                wait = due - time.monotonic()
                 if wait > 0:
                     self._stop.wait(wait)
 
