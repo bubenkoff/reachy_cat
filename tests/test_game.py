@@ -128,7 +128,7 @@ def test_stop_request(store):
 
 def test_settings_validation(store):
     with pytest.raises(Exception):
-        store.update_settings({"laser_duty": 0.5})  # above the hard cap
+        store.update_settings({"laser_duty": 0.6})  # above the hard cap (0.5)
     with pytest.raises(Exception):
         store.update_settings({"min_pitch_deg": 0})
     s = store.update_settings({"game_minutes": 2})

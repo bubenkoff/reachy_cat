@@ -18,7 +18,7 @@ import time
 
 from machine import PWM, Pin
 
-MAX_PERMILLE = 200
+MAX_PERMILLE = 500  # 50%: ~2.5 mW average from the 5 mW module; the app defaults to 20%
 WATCHDOG_MS = 500
 PWM_FREQ_HZ = 1000
 GROVE_PINS = (2, 1)  # Grove signal lines; the Laser TX Unit uses one, the other is unconnected

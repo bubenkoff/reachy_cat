@@ -1,7 +1,7 @@
 # AtomS3 Lite laser firmware
 
 MicroPython program that lets the Reachy Cat app switch the M5Stack Laser TX Unit over USB.
-See `main.py` for the protocol and the safety rules (laser off at boot, 20% duty cap, off after
+See `main.py` for the protocol and the safety rules (laser off at boot, 50% duty cap; the app starts at 20%, off after
 0.5 s without a command).
 
 ## Hardware

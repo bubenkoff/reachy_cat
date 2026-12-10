@@ -64,7 +64,7 @@ the same SKUs at electronics retailers (RobotShop, The Pi Hut, Mouser and others
 
 1. **Flash the laser controller** once from your computer:
    [firmware/atoms3_laser](https://github.com/bubenkoff/reachy_cat/blob/main/firmware/atoms3_laser/README.md). It keeps the laser off at power-up,
-   limits its brightness to 20%, and switches it off by itself if the robot goes quiet.
+   limits its brightness to 50% (20% by default), and switches it off by itself if the robot goes quiet.
 2. **Put the laser on the head**, lens forward: on top of the head (that's what the video shows)
    or flat on its side. Drawings with all measurements: [top](https://github.com/bubenkoff/reachy_cat/blob/main/docs/mounting-top.svg),
    [side](https://github.com/bubenkoff/reachy_cat/blob/main/docs/mounting-side.svg); the full guide is [mounting.md](https://github.com/bubenkoff/reachy_cat/blob/main/mounting.md). Leave the cable a loose
@@ -86,7 +86,7 @@ the same SKUs at electronics retailers (RobotShop, The Pi Hut, Mouser and others
   head is really tilted down, so the beam never sweeps across the room at eye height.
 - Calibration and the aim test never switch the laser on while a person is in the camera view.
 - The game steers the dot away from the cat and keeps it at least 50 cm from the robot.
-- The laser is capped at 20% brightness by the firmware and goes off within half a second if the
+- The laser runs at 20% brightness by default, capped at 50% by the firmware, and goes off within half a second if the
   app stops.
 - Never let anyone look into the laser. End each session by letting the cat catch something real
   (a toy or a treat): chasing a dot it can never catch frustrates some cats.

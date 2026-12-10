@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 STATE_DIR = Path.home() / ".config" / "reachy_cat"
 
 # Hard safety limits that no setting can exceed.
-MAX_LASER_DUTY = 0.2  # fraction of time the laser is on (PWM); ~1 mW average for a 5 mW module
+MAX_LASER_DUTY = 0.5  # fraction of time the laser is on (PWM); ~2.5 mW average for a 5 mW module (default 0.2, ~1 mW)
 MIN_PITCH_DEG = 5.0  # the beam always points at least this much downward
 
 
