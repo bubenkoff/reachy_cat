@@ -51,7 +51,8 @@ def register_routes(
     voice: "Voice | None" = None,
 ) -> None:
     from fastapi import HTTPException
-    from fastapi.responses import StreamingResponse
+    import cv2
+    from fastapi.responses import Response, StreamingResponse
 
     def calibration_status() -> dict[str, Any] | None:
         c = store.calibration
@@ -74,6 +75,12 @@ def register_routes(
             "camera_ok": perception.camera_ok,
             "simulated_camera": perception.simulated_camera,
             "fps": round(perception.fps, 1),
+            "perf": {
+                "timings_ms": {k: round(v, 1) for k, v in perception.timings.items()},
+                "model": perception.model_name,
+                "cat_detection": perception.visibility(),
+                "recorded": perception.recorded(),
+            },
             "detector_error": perception.detector_error,
             "procedure": runner.status(),
             "calibration": calibration_status(),
@@ -185,6 +192,17 @@ def register_routes(
     def laser_stop() -> dict[str, str]:
         runner.stop()
         return {"ok": "stopped"}
+
+    @app.get("/api/camera.jpg")
+    def camera_picture() -> Response:
+        """The latest camera picture as it is (full size, no drawing)."""
+        frame = perception.latest_frame()
+        if frame is None:
+            raise HTTPException(503, "no camera picture")
+        ok, buf = cv2.imencode(".jpg", frame.image, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        if not ok:
+            raise HTTPException(500, "encoding failed")
+        return Response(buf.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/stream.mjpg")
     async def stream() -> StreamingResponse:

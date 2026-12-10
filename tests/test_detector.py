@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 import pytest
 
-from reachy_cat.detector import CatDetector
+from reachy_cat.detector import INPUT_H, INPUT_W, MODEL_FP32, MODEL_INT8, CatDetector, letterbox
 
 IMAGE = os.environ.get("REACHY_CAT_TEST_IMAGE")
 
@@ -21,9 +21,31 @@ def test_finds_two_cats():
     assert all(d.score > 0.4 for d in dets)
 
 
-def test_blank_image_has_no_cat():
-    try:
-        det = CatDetector()
-    except Exception as e:  # offline and not cached
-        pytest.skip(f"model unavailable: {e}")
-    assert det.detect(np.full((720, 1280, 3), 127, np.uint8)) == []
+MODELS = [p for p in (MODEL_FP32, MODEL_INT8) if p.exists()]
+
+
+def test_shipped_model_is_built():
+    assert MODEL_FP32.exists(), "run tools/build_detector_model.py"
+
+
+@pytest.mark.parametrize("model", MODELS, ids=lambda p: p.name)
+def test_model_input_is_wide(model):
+    import onnx
+
+    dims = [d.dim_value for d in onnx.load(str(model)).graph.input[0].type.tensor_type.shape.dim]
+    assert dims == [1, 3, INPUT_H, INPUT_W]
+
+
+@pytest.mark.parametrize("model", MODELS, ids=lambda p: p.name)
+def test_blank_image_has_no_cat(model):
+    assert CatDetector(model).detect(np.full((720, 1280, 3), 127, np.uint8)) == []
+
+
+@pytest.mark.parametrize("shape", [(720, 1280), (480, 640), (1280, 720)])
+def test_letterbox_maps_back_to_the_picture(shape):
+    h, w = shape
+    img = np.zeros((h, w, 3), np.uint8)
+    blob, scale, top, left = letterbox(img)
+    assert blob.shape == (1, 3, INPUT_H, INPUT_W)
+    assert abs(w * scale - (INPUT_W - 2 * left)) <= 1 and abs(h * scale - (INPUT_H - 2 * top)) <= 1
+    assert scale == min(INPUT_W / w, INPUT_H / h)

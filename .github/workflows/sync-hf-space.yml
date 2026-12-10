@@ -35,5 +35,5 @@ jobs:
           # (GitHub keeps plain files).
           git checkout -q hf-main
           git lfs install --local
-          git lfs migrate import --include="*.wav,*.gif,*.png,*.jpg,*.mp4" --include-ref=refs/heads/hf-main --yes
+          git lfs migrate import --include="*.wav,*.gif,*.png,*.jpg,*.mp4,*.onnx" --include-ref=refs/heads/hf-main --yes
           git push --force "https://bubenkoff:${HF_TOKEN}@huggingface.co/spaces/bubenkoff/reachy_cat" hf-main:main

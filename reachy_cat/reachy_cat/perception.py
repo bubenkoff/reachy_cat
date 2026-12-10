@@ -16,6 +16,8 @@ import math
 import random
 import threading
 import time
+from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import cv2
@@ -28,15 +30,22 @@ from .calibration import Frame
 from .config import Store
 from .detector import COCO_CAT, COCO_PERSON, CatDetector, Detection
 from .game import CatObs
+from .recorder import FrameRecorder
 
 log = logging.getLogger(__name__)
 
-DETECT_HZ = 8.0
+DETECT_HZ = 8.0  # while the cat is around or the dot is out (play, luring, laser procedures)
+DETECT_IDLE_HZ = 2.0  # otherwise: still notices a cat within half a second, at a quarter of the CPU
+ACTIVE_AFTER_CAT_S = 30.0  # keep the fast rate this long after the last cat
 PREVIEW_HZ = 5.0
 PREVIEW_WIDTH = 640
 SIM_FPS = 15.0
 HAZARD_S = 1.5  # a cat/person seen this recently pauses laser procedures
 PLAY_AREA_M = 3.0  # a "cat" farther than this on the floor is on furniture or a false detection: not for play
+PREVIEW_IDLE_S = 2.0  # draw the preview only while a page has asked for it this recently
+EXPECT_CAT_S = 10.0  # a cat seen this recently is expected where it was (for the miss diagnostic)
+NO_PERSON_S = 3.0  # pictures are saved only when nobody was in view for this long
+TIMING_ALPHA = 0.2  # smoothing of the stage timings
 
 
 @dataclass
@@ -117,6 +126,16 @@ class Perception:
         self._fake = FakeCat()
         self._cam: geometry.CameraModel | None = None
         self._simcam = None
+        self._preview_wanted = -1e9
+        self.timings: dict[str, float] = {}  # ms per stage, smoothed: grab, detect, preview
+        self.model_name: str | None = None
+        self._visibility: Counter[str] = Counter()
+        self._recorder: FrameRecorder | None = None
+        # True while something needs every camera picture (a laser procedure measuring the dot); otherwise
+        # pictures are taken only as often as the detector runs.
+        self.fast_frames: Callable[[], bool] = lambda: False
+        # True while a game runs (the detector then runs at its full rate even before the cat shows up).
+        self.playing: Callable[[], bool] = lambda: False
 
     # --- public API (any thread) ---
 
@@ -155,8 +174,31 @@ class Perception:
         return time.monotonic() - max(self._last_cat_t, self._last_person_t) < seconds
 
     def preview_jpeg(self) -> bytes | None:
+        """The latest preview picture; asking for it keeps the preview being drawn."""
+        self._preview_wanted = time.monotonic()
         with self._lock:
             return self._jpeg
+
+    def visibility(self) -> dict[str, int]:
+        """Detection rounds since the last reset: cat seen / in the picture but not found / out of the picture."""
+        with self._lock:
+            return dict(self._visibility)
+
+    def reset_visibility(self) -> None:
+        with self._lock:
+            self._visibility.clear()
+
+    def recorded(self) -> dict[str, int] | None:
+        return self._recorder.counts() if self._recorder is not None else None
+
+    def _detect_hz(self, now: float) -> float:
+        busy = self.playing() or self.fast_frames() or now - self._last_cat_t < ACTIVE_AFTER_CAT_S
+        return DETECT_HZ if busy else DETECT_IDLE_HZ
+
+    def _time(self, stage: str, seconds: float) -> None:
+        ms = seconds * 1000.0
+        old = self.timings.get(stage)
+        self.timings[stage] = ms if old is None else old + TIMING_ALPHA * (ms - old)
 
     def tap_to_floor(self, x: float, y: float) -> npt.NDArray[np.float64] | None:
         """Floor point under a tap on the preview (x, y in 0..1 of the picture)."""
@@ -213,7 +255,10 @@ class Perception:
         while not self._stop.is_set():
             s = self.store.settings
             now = time.monotonic()
+            t0 = time.perf_counter()
             image = self._grab_frame()
+            if image is not None:
+                self._time("grab", time.perf_counter() - t0)
             pose = self.head_pose()
             self.camera_ok = image is not None
             cam = self._camera_model(image) if image is not None else None
@@ -232,19 +277,28 @@ class Perception:
                 self._fake.step(now, dt, self.overlay.dot_xy, self.overlay.laser_on)
                 with self._lock:
                     self._cat, self._det = CatObs(t=now, xy=self._fake.xy.copy()), None
-            elif self.camera_ok and pose is not None and now - last_detect >= 1.0 / DETECT_HZ:
+            elif self.camera_ok and pose is not None and now - last_detect >= 1.0 / self._detect_hz(now):
                 last_detect = now
                 if detector is None and self.detector_error is None:
                     try:
                         detector = CatDetector()
-                    except Exception as e:  # e.g. offline on first run
+                        self.model_name = detector.model_name
+                        log.info("Cat detector: %s", detector.model_name)
+                    except Exception as e:
                         self.detector_error = f"cat detector unavailable: {e}"
                         log.error(self.detector_error)
                 if detector is not None:
-                    self._detect(detector, image, pose, cam, s.floor_z, now)
+                    t0 = time.perf_counter()
+                    self._detect(detector, image, pose, cam, s, now)
+                    self._time("detect", time.perf_counter() - t0)
 
-            if now - last_preview >= 1.0 / PREVIEW_HZ:
+            if now - self._preview_wanted > PREVIEW_IDLE_S:
+                if self._jpeg is not None:  # nobody is watching: no stale picture for the next viewer
+                    with self._lock:
+                        self._jpeg = None
+            elif now - last_preview >= 1.0 / PREVIEW_HZ:
                 last_preview = now
+                t0 = time.perf_counter()
                 frame = self.latest_frame()
                 if frame is not None and now - frame.t < 1.0:
                     img, view = self._render(frame, s), View(frame.pose, frame.cam)
@@ -254,18 +308,52 @@ class Perception:
                 if ok:
                     with self._lock:
                         self._jpeg, self._view = buf.tobytes(), view
+                self._time("preview", time.perf_counter() - t0)
 
             frames += 1
             if now - fps_t0 >= 2.0:
                 self.fps, frames, fps_t0 = frames / (now - fps_t0), 0, now
             if image is None or self.simulated_camera:
                 time.sleep(0.02)
+            elif not (self.fast_frames() or time.monotonic() - self._preview_wanted <= PREVIEW_IDLE_S):
+                # Nobody needs pictures in between: wait for the next detection instead of grabbing frames.
+                wait = last_detect + 1.0 / self._detect_hz(now) - time.monotonic()
+                if wait > 0:
+                    self._stop.wait(wait)
 
-    def _detect(self, detector: CatDetector, frame, pose, cam, floor_z: float, now: float) -> None:  # type: ignore[no-untyped-def]
+    def _expected_cat_px(self, pose, cam, floor_z: float, now: float) -> tuple[float, float] | None | bool:  # type: ignore[no-untyped-def]
+        """Where the recently seen cat should be in this picture: pixel, None if outside it, False if no recent cat."""
+        prev = self._cat
+        if prev is None or now - prev.t > EXPECT_CAT_S:
+            return False
+        p = geometry.project_point([prev.xy[0], prev.xy[1], floor_z], cam, pose)
+        if p is None or not (0 <= p[0] < cam.width and 0 <= p[1] < cam.height):
+            return None
+        return float(p[0]), float(p[1])
+
+    def _detect(self, detector: CatDetector, frame, pose, cam, s, now: float) -> None:  # type: ignore[no-untyped-def]
+        floor_z = s.floor_z
         dets = detector.detect(frame, classes=(COCO_CAT, COCO_PERSON))
         if any(d.label == COCO_PERSON for d in dets):
             self._last_person_t = now
         cats = [d for d in dets if d.label == COCO_CAT]
+        expected = self._expected_cat_px(pose, cam, floor_z, now)
+        outcome = "seen" if cats else ("missed_in_view" if expected else "out_of_view" if expected is None else None)
+        if outcome is not None:
+            with self._lock:
+                self._visibility[outcome] += 1
+        if s.record_frames and now - self._last_person_t > NO_PERSON_S:
+            kind = {"seen": "cat", "missed_in_view": "miss"}.get(outcome or "", "scene" if outcome is None and not dets else None)
+            if kind is not None:
+                if self._recorder is None:
+                    self._recorder = FrameRecorder()
+                meta = {
+                    "time": time.strftime("%Y-%m-%d %H:%M:%S"), "kind": kind, "model": detector.model_name,
+                    "head_pose": np.asarray(pose).tolist(), "floor_z": floor_z,
+                    "detections": [{"label": d.label, "score": d.score, "box": [d.x1, d.y1, d.x2, d.y2]} for d in dets],
+                    "expected_cat_px": list(expected) if isinstance(expected, tuple) else None,
+                }
+                self._recorder.offer(kind, frame, meta, now)
         if not cats:
             with self._lock:
                 self._det = None
@@ -286,15 +374,16 @@ class Perception:
     # --- drawing ---
 
     def _render(self, frame: Frame, s) -> npt.NDArray[np.uint8]:  # type: ignore[no-untyped-def]
-        img = frame.image.copy()
         cam, pose = frame.cam, frame.pose
-        k = img.shape[1] / 1280  # sizes below are for a 1280 px wide picture
+        r = PREVIEW_WIDTH / frame.image.shape[1]  # drawn on the small picture: camera pixels * r
+        img = cv2.resize(frame.image, (PREVIEW_WIDTH, int(round(frame.image.shape[0] * r))), interpolation=cv2.INTER_AREA)
+        k = PREVIEW_WIDTH / 1280  # sizes below are for a 1280 px wide picture
 
         def px(xy):  # type: ignore[no-untyped-def]
             p = geometry.project_point([xy[0], xy[1], s.floor_z], cam, pose)
             if p is None or not (0 <= p[0] < cam.width and 0 <= p[1] < cam.height):
                 return None
-            return int(round(p[0])), int(round(p[1]))
+            return int(round(p[0] * r)), int(round(p[1] * r))
 
         def n(v: float) -> int:
             return max(1, int(round(v * k)))
@@ -302,8 +391,9 @@ class Perception:
         with self._lock:
             det, cat = self._det, self._cat
         if det is not None:
-            cv2.rectangle(img, (int(det.x1), int(det.y1)), (int(det.x2), int(det.y2)), (0, 220, 0), n(3))
-            cv2.putText(img, f"cat {det.score:.2f}", (int(det.x1), max(n(30), int(det.y1) - n(10))),
+            x1, y1, x2, y2 = (int(v * r) for v in (det.x1, det.y1, det.x2, det.y2))
+            cv2.rectangle(img, (x1, y1), (x2, y2), (0, 220, 0), n(3))
+            cv2.putText(img, f"cat {det.score:.2f}", (x1, max(n(30), y1 - n(10))),
                         cv2.FONT_HERSHEY_SIMPLEX, 1.0 * k, (0, 220, 0), n(2))
         if s.fake_cat and cat is not None and not self.simulated_camera:
             p = px(cat.xy)
@@ -319,8 +409,8 @@ class Perception:
             c = px(g["ideal"])
             if c:
                 edge = px(np.asarray(g["ideal"]) + np.array([0.0, g.get("tolerance_m", 0.05)]))
-                r = int(math.dist(c, edge)) if edge else n(60)
-                cv2.circle(img, c, max(r, n(12)), (0, 200, 0), n(3))
+                radius = int(math.dist(c, edge)) if edge else n(60)
+                cv2.circle(img, c, max(radius, n(12)), (0, 200, 0), n(3))
                 cv2.drawMarker(img, c, (0, 200, 0), cv2.MARKER_CROSS, n(24), n(2))
                 m = px(g["measured"]) if g.get("measured") is not None else None
                 if m:
@@ -337,7 +427,6 @@ class Perception:
                 if m:
                     cv2.circle(img, m, n(14), (0, 0, 255), n(3))
 
-        img = cv2.resize(img, (PREVIEW_WIDTH, int(img.shape[0] * PREVIEW_WIDTH / img.shape[1])), interpolation=cv2.INTER_AREA)
         return self._label(img)
 
     def _render_map(self, s) -> npt.NDArray[np.uint8]:  # type: ignore[no-untyped-def]

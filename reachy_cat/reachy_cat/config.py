@@ -89,6 +89,7 @@ class Settings(BaseModel):
     dot_near_m: float = Field(0.35, ge=0.2, le=2.0, description="Closest the dot plays to the cat")
     dot_far_m: float = Field(1.0, ge=0.3, le=3.0, description="Farthest the dot plays from the cat")
 
+    record_frames: bool = Field(False, description="Save camera pictures on the robot to tune the cat detector (never with people in view)")
     fake_cat: bool = Field(False, description="Testing: a simulated cat instead of the camera")
 
     @property

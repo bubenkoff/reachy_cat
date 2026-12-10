@@ -5,7 +5,7 @@ const NUMBER_FIELDS = ["game_minutes", "lure_minutes", "cooldown_minutes", "max_
     "max_range_m", "laser_duty", "laser_yaw_offset_deg", "laser_pitch_offset_deg", "voice_gap_s", "voice_volume"];
 const TEXT_FIELDS = ["quiet_start", "quiet_end", "laser_port", "laser_mount", "cat_name", "voice_language"];
 const HEAD_ON_FLOOR_M = 0.177; // head (laser) height when the robot stands on the floor
-const BOOL_FIELDS = ["auto_mode", "nonstop", "quiet_hours", "daily_limit", "voice", "sounds", "fake_cat", "auto_recalibrate"];
+const BOOL_FIELDS = ["auto_mode", "nonstop", "quiet_hours", "daily_limit", "voice", "sounds", "record_frames", "fake_cat", "auto_recalibrate"];
 let editing = null; // field the user is typing in: don't overwrite it from polling
 
 function showError(msg) {
@@ -133,7 +133,9 @@ function render(st) {
         : "Automatic games are off.";
     renderAim(st);
     $("hw-info").textContent = `Laser: ${st.laser}. Camera: ${st.camera_ok ? "ok" : st.simulated_camera ? "simulated" : "no picture"}. ` +
-        `Perception: ${st.fps} Hz.` + (st.detector_error ? ` ${st.detector_error}` : "");
+        `Perception: ${st.fps} Hz` + (st.perf && st.perf.timings_ms.detect ? ` (detection ${Math.round(st.perf.timings_ms.detect)} ms)` : "") + "." +
+        (st.perf && st.perf.recorded ? ` Saved pictures: ${Object.entries(st.perf.recorded).map(([k, v]) => `${k} ${v}`).join(", ")}.` : "") +
+        (st.detector_error ? ` ${st.detector_error}` : "");
 
     for (const f of [...NUMBER_FIELDS, ...TEXT_FIELDS]) {
         if (f !== editing) $(f).value = st.settings[f];

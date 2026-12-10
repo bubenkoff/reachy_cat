@@ -85,7 +85,9 @@ the same SKUs at electronics retailers (RobotShop, The Pi Hut, Mouser and others
 - [`reachy_cat/`](reachy_cat): the Reachy Mini app (also mirrored to the Hugging Face Space).
 - [`firmware/atoms3_laser/`](firmware/atoms3_laser): MicroPython firmware for the laser controller.
 - [`mounting.md`](mounting.md) and [`docs/`](docs): where the laser goes on the head, with drawings.
-- [`tests/`](tests): game, aiming, calibration and voice tests (`pytest`), with a simulated cat.
+- [`tests/`](tests): game, aiming, calibration, perception and voice tests (`pytest`), with a simulated cat.
+- [`tools/`](tools): rebuilds the cat detector's model for the robot (`build_detector_model.py`: a 16:9 input,
+  normalisation folded in, optional INT8) and compares any model with the original (`eval_detector.py`).
 
 The cat detector is [NanoDet-Plus](https://github.com/RangiLyu/nanodet) (COCO), downloaded on first
 run. The built-in voice phrases are AI-generated (OpenAI text-to-speech).

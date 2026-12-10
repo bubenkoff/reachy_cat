@@ -107,6 +107,8 @@ class ReachyCat(ReachyMiniApp):
         game = Game(store)
         perception = Perception(reachy_mini, store)
         runner = ProcedureRunner(perception, store)
+        perception.fast_frames = lambda: runner.active
+        perception.playing = lambda: game.state == State.PLAYING
         monitor = AimMonitor(perception)
         laser_ref: dict[str, Laser] = {"laser": open_laser(store.settings.laser_port)}
         laser_port_setting = store.settings.laser_port
@@ -207,6 +209,8 @@ class ReachyCat(ReachyMiniApp):
                     if game.state == State.PLAYING:
                         why = "laser on" if laser_on else (game.laser_off_reason or "head still moving to the dot")
                         game.status.laser_off_reason = None if laser_on else why
+                        if not play_reasons:  # first tick of a game
+                            perception.reset_visibility()
                         play_reasons[why] += 1
                         if now - last_play_log >= 2.0:
                             last_play_log = now
@@ -216,6 +220,12 @@ class ReachyCat(ReachyMiniApp):
                     elif play_reasons:
                         total = sum(play_reasons.values())
                         log.info("game over; time share: %s", ", ".join(f"{k} {100 * v / total:.0f}%" for k, v in play_reasons.most_common()))
+                        vis = perception.visibility()
+                        if vis:
+                            n = sum(vis.values())
+                            log.info("game over; cat detection (%d rounds): %s; timings ms: %s", n,
+                                     ", ".join(f"{k} {100 * v / n:.0f}%" for k, v in sorted(vis.items())),
+                                     {k: round(v) for k, v in perception.timings.items()})
                         play_reasons.clear()
                 laser_ref["laser"].set(laser_on, s.laser_duty)
                 laser_was_on = laser_on

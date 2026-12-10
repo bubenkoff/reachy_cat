@@ -1,31 +1,50 @@
-"""Cat detector: NanoDet-Plus (COCO, 416x416) from the OpenCV model zoo, run with OpenCV DNN.
+"""Cat detector: NanoDet-Plus (COCO) from the OpenCV model zoo, run with onnxruntime (OpenCV DNN as fallback).
 
-Model: https://huggingface.co/opencv/object_detection_nanodet (Apache-2.0), pinned to a
-revision. Pre/post-processing follows the zoo's reference implementation (Apache-2.0),
-reduced to the classes we need (cat; person for laser safety). Small (3.8 MB) and fast enough for the robot's CM4.
+Model: https://huggingface.co/opencv/object_detection_nanodet (Apache-2.0), rebuilt for the robot by
+``tools/build_detector_model.py``: a 416x256 input (the camera is 16:9, so the original square input was
+44% padding), the colour normalisation folded into the first layer, and an INT8 version calibrated on
+the robot's own camera pictures. Pre/post-processing follows the zoo's reference implementation
+(Apache-2.0), reduced to the classes we need (cat; person for laser safety).
 """
 
 from __future__ import annotations
 
 import logging
-
 from dataclasses import dataclass
+from pathlib import Path
 
 import cv2
 import numpy as np
 import numpy.typing as npt
 
+# The published model the files in models/ are built from (tools/build_detector_model.py).
 MODEL_REPO = "opencv/object_detection_nanodet"
 MODEL_FILE = "object_detection_nanodet_2022nov.onnx"
 MODEL_REVISION = "5bfd47077350a726ad440dd7bd1e1e35e8ebcfb2"
+MODELS = Path(__file__).with_name("models")
+MODEL_FP32 = MODELS / "nanodet_416x256.onnx"
+MODEL_INT8 = MODELS / "nanodet_416x256_int8.onnx"
 
 COCO_PERSON = 0
 COCO_CAT = 15
-INPUT_SIZE = 416
-STRIDES = (8, 16, 32, 64)
+INPUT_W, INPUT_H = 416, 256
+STRIDES = (8, 16, 32)
 REG_MAX = 7
-MEAN = np.array([103.53, 116.28, 123.675], dtype=np.float32)  # BGR
+MEAN = np.array([103.53, 116.28, 123.675], dtype=np.float32)  # BGR; folded into the model
 STD = np.array([57.375, 57.12, 58.395], dtype=np.float32)
+ORT_THREADS = 2  # the robot's other processes keep the CPU busy; more threads was slower (measured)
+
+
+def letterbox(bgr: npt.NDArray[np.uint8]) -> tuple[npt.NDArray[np.float32], float, int, int]:
+    """Fit a BGR picture into the model input (black borders); return the 1x3xHxW blob, scale, top, left."""
+    h, w = bgr.shape[:2]
+    scale = min(INPUT_W / w, INPUT_H / h)
+    nh, nw = int(round(h * scale)), int(round(w * scale))
+    top, left = (INPUT_H - nh) // 2, (INPUT_W - nw) // 2
+    resized = cv2.resize(bgr, (nw, nh), interpolation=cv2.INTER_AREA)
+    blob = np.zeros((1, 3, INPUT_H, INPUT_W), np.float32)
+    blob[0, :, top:top + nh, left:left + nw] = resized.transpose(2, 0, 1)
+    return blob, scale, top, left
 
 
 @dataclass(frozen=True)
@@ -49,40 +68,40 @@ class Detection:
         return self.x2 - self.x1
 
 
-def download_model() -> str:
-    """Fetch the ONNX weights from the Hugging Face Hub (cached after the first call)."""
-    from huggingface_hub import hf_hub_download
-
-    return hf_hub_download(MODEL_REPO, MODEL_FILE, revision=MODEL_REVISION)
-
-
 log = logging.getLogger(__name__)
 
 
 class CatDetector:
-    """Finds cats in BGR images."""
+    """Finds cats (and people) in BGR images."""
 
-    def __init__(self, model_path: str | None = None, score_threshold: float = 0.3, nms_threshold: float = 0.6):
+    def __init__(self, model_path: str | Path | None = None, score_threshold: float = 0.3,
+                 nms_threshold: float = 0.6, threads: int = ORT_THREADS):
         self.score_threshold = score_threshold
         self.nms_threshold = nms_threshold
-        path = model_path or download_model()
         self._ort = None
         try:  # onnxruntime is ~1.7x faster than OpenCV DNN on the robot's Raspberry Pi CM4
             import onnxruntime as ort
 
+            path = Path(model_path) if model_path else (MODEL_INT8 if MODEL_INT8.exists() else MODEL_FP32)
             opts = ort.SessionOptions()
-            opts.intra_op_num_threads = 2  # the robot's other processes keep the CPU busy; more threads was slower
+            opts.intra_op_num_threads = threads
+            opts.inter_op_num_threads = 1
+            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            # Idle threads sleep instead of spinning: ~20% less CPU per detection at the same speed (measured
+            # on the robot), which the daemon and the control loop get back.
+            opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
             opts.log_severity_level = 3
-            self._ort = ort.InferenceSession(path, opts, providers=["CPUExecutionProvider"])
+            self._ort = ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
             self._ort_input = self._ort.get_inputs()[0].name
-        except Exception as e:  # not installed: OpenCV DNN works everywhere
+        except ImportError as e:  # not installed: OpenCV DNN works everywhere (the FP32 model)
             log.info("onnxruntime unavailable (%s); using OpenCV DNN", e)
-            self.net = cv2.dnn.readNet(path)
+            path = Path(model_path) if model_path else MODEL_FP32
+            self.net = cv2.dnn.readNet(str(path))
             self._out_names = self.net.getUnconnectedOutLayersNames()
+        self.model_name = path.name
         self._anchors = []
         for stride in STRIDES:
-            n = INPUT_SIZE // stride
-            xs, ys = np.meshgrid(np.arange(n) * stride, np.arange(n) * stride)
+            xs, ys = np.meshgrid(np.arange(INPUT_W // stride) * stride, np.arange(INPUT_H // stride) * stride)
             centers = np.column_stack((xs.ravel(), ys.ravel())).astype(np.float32) + 0.5 * (stride - 1)
             self._anchors.append(centers)
         self._project = np.arange(REG_MAX + 1, dtype=np.float32)
@@ -90,16 +109,8 @@ class CatDetector:
     def detect(self, bgr: npt.NDArray[np.uint8], classes: tuple[int, ...] = (COCO_CAT,)) -> list[Detection]:
         """Return detections of the given COCO classes (default: cats), best first."""
         h, w = bgr.shape[:2]
-        scale = INPUT_SIZE / max(h, w)
-        nh, nw = int(round(h * scale)), int(round(w * scale))
-        top, left = (INPUT_SIZE - nh) // 2, (INPUT_SIZE - nw) // 2
-        resized = cv2.resize(bgr, (nw, nh), interpolation=cv2.INTER_AREA)
-        boxed = cv2.copyMakeBorder(
-            resized, top, INPUT_SIZE - nh - top, left, INPUT_SIZE - nw - left, cv2.BORDER_CONSTANT, value=0
-        )
-        blob = cv2.dnn.blobFromImage((boxed.astype(np.float32) - MEAN) / STD)
+        blob, scale, top, left = letterbox(bgr)
         outs = self._infer(blob)
-
         result: list[Detection] = []
         for cls in classes:
             result += self._decode(outs, cls, scale, top, left, w, h)
@@ -109,8 +120,9 @@ class CatDetector:
         """Raw outputs ordered per stride (8, 16, 32): class scores (…, 80), then box distributions (…, 32)."""
         if self._ort is None:
             self.net.setInput(blob)
-            return self.net.forward(self._out_names)
-        outs = self._ort.run(None, {self._ort_input: blob})
+            outs = self.net.forward(self._out_names)
+        else:
+            outs = self._ort.run(None, {self._ort_input: blob})
         return sorted(outs, key=lambda o: (-o.shape[1], -o.shape[2]))
 
     def _decode(self, outs, cls: int, scale: float, top: int, left: int, w: int, h: int) -> list[Detection]:  # type: ignore[no-untyped-def]
@@ -129,7 +141,7 @@ class CatDetector:
             centers = anchors[keep]
             x1y1 = centers - dist[:, :2]
             x2y2 = centers + dist[:, 2:]
-            boxes.append(np.clip(np.hstack((x1y1, x2y2)), 0, INPUT_SIZE))
+            boxes.append(np.clip(np.hstack((x1y1, x2y2)), 0, [INPUT_W, INPUT_H, INPUT_W, INPUT_H]))
             scores.append(cat_scores[keep])
         if not boxes:
             return []

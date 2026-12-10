@@ -17,6 +17,10 @@ dependencies = [
 ]
 keywords = ["reachy-mini-app", "cat", "laser", "pet"]
 
+[project.optional-dependencies]
+# Tests and tools/build_detector_model.py (rebuilding the detector's model files)
+dev = ["pytest", "onnx>=1.17", "onnxruntime"]
+
 [project.entry-points."reachy_mini_apps"]
 reachy_cat = "reachy_cat.main:ReachyCat"
 
