@@ -105,9 +105,10 @@ Setup complete: YES (2026-12-05). HF CLI logged in as the user's account.
 
 ## Cat detector model (2026-12-10)
 
-- Shipped model: `reachy_cat/reachy_cat/models/nanodet_416x256.onnx`, built by `tools/build_detector_model.py`
+- Shipped model: `reachy_cat/reachy_cat/models/nanodet_416x288.onnx`, built by `tools/build_detector_model.py`
   from opencv/object_detection_nanodet (pinned revision): weights out of graph inputs, mean/std folded into
-  the first conv (exact: max output diff 8e-6), input 416x256 instead of 416x416. On the robot: 228 -> ~115 ms.
+  the first conv (exact: max output diff 8e-6), input 416x288 instead of 416x416 (identical results to the original on a 288-picture test set; 416x256 was
+  ~2 points worse: off the 32-px grid). On the robot: 228 -> ~115 ms at 256 rows; see below for 288.
 - Compare any model with the original pipeline: `.venv/bin/python tools/eval_detector.py <pictures> --model <onnx>`.
 - INT8 (`--calibration DIR`): ~35% faster than FP32 on the robot, but a trial calibrated on dark night frames
   lost the cat in 1 of 3 photos. **Not shipped yet.** Build it from the robot's recorded pictures

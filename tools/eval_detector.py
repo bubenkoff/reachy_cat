@@ -2,6 +2,9 @@
 
     python tools/eval_detector.py DIR [--model reachy_cat/reachy_cat/models/nanodet_416x256_int8.onnx]
 
+If a picture has a ``<name>.json`` beside it with ``"cat_region": [x1, y1, x2, y2]`` (where the cat
+is known to be), both models are also scored against that: found the cat there, and cat boxes elsewhere.
+
 For every picture in DIR it runs the original model (416x416 input, normalised, as published) as the
 reference, and the given model through the app's own CatDetector. It reports, for cats and people
 separately: how many reference detections the model also finds (same object: IoU >= 0.5), how many
@@ -11,6 +14,7 @@ extra ones it adds, and how their scores differ; and the time per picture.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from pathlib import Path
@@ -93,6 +97,12 @@ def main() -> None:
     stats = {c: {"ref": 0, "found": 0, "extra": 0, "dscore": []} for c in (COCO_CAT, COCO_PERSON)}
     t_ref = t_new = 0.0
     images_with_cat = {"ref": 0, "new": 0, "both": 0}
+    truth = {"pictures": 0, "ref_hit": 0, "new_hit": 0, "ref_false": 0, "new_false": 0}
+
+    def inside(d: Detection, region: list[float]) -> bool:
+        cx, cy = (d.x1 + d.x2) / 2, (d.y1 + d.y2) / 2
+        return region[0] <= cx <= region[2] and region[1] <= cy <= region[3]
+
     for p in files:
         img = cv2.imread(str(p))
         if img is None:
@@ -100,6 +110,15 @@ def main() -> None:
         t0 = time.perf_counter(); r = ref.detect(img, (COCO_CAT, COCO_PERSON)); t1 = time.perf_counter()
         n = new.detect(img, (COCO_CAT, COCO_PERSON)); t2 = time.perf_counter()
         t_ref += t1 - t0; t_new += t2 - t1
+        note = p.with_suffix(".json")
+        if note.exists():
+            region = json.loads(note.read_text()).get("cat_region")
+            if region:
+                truth["pictures"] += 1
+                for key, dets in (("ref", r), ("new", n)):
+                    cats_ = [d for d in dets if d.label == COCO_CAT]
+                    truth[f"{key}_hit"] += any(inside(d, region) for d in cats_)
+                    truth[f"{key}_false"] += sum(not inside(d, region) for d in cats_)
         rc, nc = any(d.label == COCO_CAT for d in r), any(d.label == COCO_CAT for d in n)
         images_with_cat["ref"] += rc; images_with_cat["new"] += nc; images_with_cat["both"] += rc and nc
         for c, st in stats.items():
@@ -115,6 +134,11 @@ def main() -> None:
     print(f"{len(files)} pictures; model {new.model_name} vs {ref.model_name}")
     print(f"time per picture: reference {t_ref / k * 1000:.0f} ms, model {t_new / k * 1000:.0f} ms (this machine)")
     print(f"pictures with a cat: reference {images_with_cat['ref']}, model {images_with_cat['new']}, both {images_with_cat['both']}")
+    if truth["pictures"]:
+        t = truth
+        print(f"known cat location ({t['pictures']} pictures): found the cat: reference {t['ref_hit']} "
+              f"({100 * t['ref_hit'] / t['pictures']:.1f}%), model {t['new_hit']} ({100 * t['new_hit'] / t['pictures']:.1f}%); "
+              f"cat boxes elsewhere: reference {t['ref_false']}, model {t['new_false']}")
     for c, st in stats.items():
         name = "cat" if c == COCO_CAT else "person"
         ds = np.array(st["dscore"]) if st["dscore"] else np.zeros(1)

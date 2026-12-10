@@ -8,14 +8,16 @@ Starting from the published 416x416 ONNX model it:
    inputs, and prints a warning for each of them);
 2. folds the colour normalisation (mean/std) into the first convolution, so the app feeds plain
    0..255 pixels;
-3. changes the input from 416x416 to 416x256 (width x height): the robot's camera is 16:9, so a square
-   input is 44% black padding. The network is convolutional; only its channel-shuffle reshapes and
-   the FPN resizes carry hard-coded feature-map sizes (52, 26, 13), which are rewritten for the new
-   grid (52x32, 26x16, 13x8);
+3. changes the input from 416x416 to 416x288 (width x height): the robot's camera is 16:9, so a square
+   input is 44% black padding. 288 rows (not the tighter 256) put the picture at the same place on the
+   network's 32-pixel grid as the original (27 px from the top): on a 288-picture test set the results
+   were identical to the original model's, where 256 rows lost the cat in 5 more of them. The network
+   is convolutional; only its channel-shuffle reshapes and the FPN resizes carry hard-coded feature-map
+   sizes (52, 26, 13), which are rewritten for the new grid (52x36, 26x18, 13x9);
 4. with ``--calibration DIR`` (camera pictures from the robot, see ``frames`` in the app's cache), also
    writes an INT8 version (static quantisation, per channel, calibrated on those pictures).
 
-Writes ``reachy_cat/reachy_cat/models/nanodet_416x256.onnx`` (+ ``_int8.onnx``).
+Writes ``reachy_cat/reachy_cat/models/nanodet_416x288.onnx`` (+ ``_int8.onnx``).
 """
 
 from __future__ import annotations
@@ -35,8 +37,8 @@ from reachy_cat.detector import (  # noqa: E402
 )
 
 OUT_DIR = ROOT / "reachy_cat" / "reachy_cat" / "models"
-FP32 = OUT_DIR / "nanodet_416x256.onnx"
-INT8 = OUT_DIR / "nanodet_416x256_int8.onnx"
+FP32 = OUT_DIR / "nanodet_416x288.onnx"
+INT8 = OUT_DIR / "nanodet_416x288_int8.onnx"
 SRC_SIZE = 416
 
 
@@ -96,7 +98,7 @@ def fold_normalisation(m: onnx.ModelProto) -> None:
 def resize_input(m: onnx.ModelProto, h: int, w: int) -> None:
     g = m.graph
     init = {i.name: i for i in g.initializer}
-    grid = {SRC_SIZE // s: (h // s, w // s) for s in (8, 16, 32)}  # 52 -> (32, 52) etc.
+    grid = {SRC_SIZE // s: (h // s, w // s) for s in (8, 16, 32)}  # 52 -> (36, 52) etc.
     for n in g.node:
         if n.op_type == "Reshape" and n.input[1] in init:
             shape = numpy_helper.to_array(init[n.input[1]]).tolist()
@@ -120,7 +122,10 @@ def resize_input(m: onnx.ModelProto, h: int, w: int) -> None:
     del g.value_info[:]
 
 
-def calibration_images(folder: Path, limit: int = 300) -> list[np.ndarray]:
+def calibration_images(folder: Path, limit: int = 300, variants: int = 3) -> list[np.ndarray]:
+    """Model inputs from the pictures in ``folder``: each as it is, plus ``variants`` copies with a random
+    brightness (x0.5 to x3, so a night-time set still covers a lit room) and a random crop (so cats and
+    objects appear at more sizes)."""
     import cv2
 
     files = sorted(p for p in folder.rglob("*") if p.suffix.lower() in (".jpg", ".jpeg", ".png"))
@@ -130,13 +135,34 @@ def calibration_images(folder: Path, limit: int = 300) -> list[np.ndarray]:
     out = []
     for p in files:
         img = cv2.imread(str(p))
-        if img is not None:
-            out.append(letterbox(img)[0])
+        if img is None:
+            continue
+        out.append(letterbox(img)[0])
+        h, w = img.shape[:2]
+        for _ in range(variants):
+            f = rng.uniform(0.5, 1.0)
+            ch, cw = int(h * f), int(w * f)
+            y, x = rng.integers(0, h - ch + 1), rng.integers(0, w - cw + 1)
+            crop = img[y:y + ch, x:x + cw].astype(np.float32) * rng.uniform(0.5, 3.0)
+            out.append(letterbox(np.clip(crop, 0, 255).astype(np.uint8))[0])
     return out
 
 
+def float_nodes(path: Path) -> list[str]:
+    """Layers kept in float: the first convolution (raw pixels in) and the output heads (scores, boxes)."""
+    g = onnx.load(str(path)).graph
+    prod = {o: n for n in g.node for o in n.output}
+    first = next(n.name for n in g.node if n.op_type == "Conv")
+    heads = [prod[n.input[0]].name for n in g.node
+             if n.op_type == "Split" and n.input[0] in prod and prod[n.input[0]].op_type == "Conv"
+             and any(c.op_type == "Sigmoid" and c.input[0] in n.output for c in g.node)]
+    return [first, *heads]
+
+
 def quantise(src: Path, dst: Path, images: list[np.ndarray]) -> None:
-    from onnxruntime.quantization import CalibrationDataReader, QuantFormat, QuantType, quantize_static
+    from onnxruntime.quantization import (
+        CalibrationDataReader, CalibrationMethod, QuantFormat, QuantType, quantize_static,
+    )
     from onnxruntime.quantization.shape_inference import quant_pre_process
 
     class Reader(CalibrationDataReader):
@@ -156,12 +182,16 @@ def quantise(src: Path, dst: Path, images: list[np.ndarray]) -> None:
     pre = dst.with_name(dst.stem + "_pre.onnx")
     quant_pre_process(str(m13), str(pre), skip_symbolic_shape=True)
     m13.unlink()
+    keep_float = float_nodes(pre)
     quantize_static(
         str(pre), str(dst), Reader(),
         quant_format=QuantFormat.QDQ, per_channel=True,
         activation_type=QuantType.QUInt8, weight_type=QuantType.QInt8,
-        extra_options={"ActivationSymmetric": False, "WeightSymmetric": True},
+        calibrate_method=CalibrationMethod.Percentile,
+        nodes_to_exclude=keep_float,
+        extra_options={"ActivationSymmetric": False, "WeightSymmetric": True, "CalibPercentile": 99.999},
     )
+    print("kept in float:", ", ".join(keep_float))
     pre.unlink()
 
 

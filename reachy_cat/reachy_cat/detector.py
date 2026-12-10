@@ -1,8 +1,9 @@
 """Cat detector: NanoDet-Plus (COCO) from the OpenCV model zoo, run with onnxruntime (OpenCV DNN as fallback).
 
 Model: https://huggingface.co/opencv/object_detection_nanodet (Apache-2.0), rebuilt for the robot by
-``tools/build_detector_model.py``: a 416x256 input (the camera is 16:9, so the original square input was
-44% padding), the colour normalisation folded into the first layer, and an INT8 version calibrated on
+``tools/build_detector_model.py``: a 416x288 input (the camera is 16:9, so the original square input was
+44% padding; 288 rather than 256 rows keeps the picture on the original's 32-pixel grid, which makes
+the results identical to the original model's), the colour normalisation folded into the first layer, and an INT8 version calibrated on
 the robot's own camera pictures. Pre/post-processing follows the zoo's reference implementation
 (Apache-2.0), reduced to the classes we need (cat; person for laser safety).
 """
@@ -22,12 +23,12 @@ MODEL_REPO = "opencv/object_detection_nanodet"
 MODEL_FILE = "object_detection_nanodet_2022nov.onnx"
 MODEL_REVISION = "5bfd47077350a726ad440dd7bd1e1e35e8ebcfb2"
 MODELS = Path(__file__).with_name("models")
-MODEL_FP32 = MODELS / "nanodet_416x256.onnx"
-MODEL_INT8 = MODELS / "nanodet_416x256_int8.onnx"
+MODEL_FP32 = MODELS / "nanodet_416x288.onnx"
+MODEL_INT8 = MODELS / "nanodet_416x288_int8.onnx"
 
 COCO_PERSON = 0
 COCO_CAT = 15
-INPUT_W, INPUT_H = 416, 256
+INPUT_W, INPUT_H = 416, 288  # 16:9 picture: 416x234 + borders; keeps the original grid alignment
 STRIDES = (8, 16, 32)
 REG_MAX = 7
 MEAN = np.array([103.53, 116.28, 123.675], dtype=np.float32)  # BGR; folded into the model
