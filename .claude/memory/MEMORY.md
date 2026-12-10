@@ -1,0 +1,3 @@
+- [Laser test safety](laser-test-safety.md) — real laser only via the app's gated procedures, measured head pose down, nobody in view
+- [Laser always on in play](laser-always-on-in-play.md) — owner wants a steady dot for the whole game; no mid-game switch-offs
+- [Night detection open problem](night-detection-open-problem.md) — real dark play: cat 99% missed; sim can't model it; need real night frames
