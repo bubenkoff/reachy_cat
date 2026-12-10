@@ -90,10 +90,12 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("folder", type=Path)
     ap.add_argument("--model", type=Path, default=MODEL_FP32)
-    ap.add_argument("--threshold", type=float, default=0.3)
+    ap.add_argument("--threshold", type=float, default=0.3, help="score threshold of the reference")
+    ap.add_argument("--model-threshold", type=float, help="score threshold of the model (default: --threshold)")
     args = ap.parse_args()
     files = sorted(p for p in args.folder.rglob("*") if p.suffix.lower() in (".jpg", ".jpeg", ".png"))
-    ref, new = Reference(args.threshold), CatDetector(args.model, score_threshold=args.threshold)
+    mt = args.model_threshold if args.model_threshold is not None else args.threshold
+    ref, new = Reference(args.threshold), CatDetector(args.model, score_threshold=mt)
     stats = {c: {"ref": 0, "found": 0, "extra": 0, "dscore": []} for c in (COCO_CAT, COCO_PERSON)}
     t_ref = t_new = 0.0
     images_with_cat = {"ref": 0, "new": 0, "both": 0}

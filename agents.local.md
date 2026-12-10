@@ -110,9 +110,13 @@ Setup complete: YES (2026-12-05). HF CLI logged in as the user's account.
   the first conv (exact: max output diff 8e-6), input 416x288 instead of 416x416 (identical results to the original on a 288-picture test set; 416x256 was
   ~2 points worse: off the 32-px grid). On the robot: 228 -> ~115 ms at 256 rows; see below for 288.
 - Compare any model with the original pipeline: `.venv/bin/python tools/eval_detector.py <pictures> --model <onnx>`.
-- INT8 (`--calibration DIR`): ~35% faster than FP32 on the robot, but a trial calibrated on dark night frames
-  lost the cat in 1 of 3 photos. **Not shipped yet.** Build it from the robot's recorded pictures
-  (`pollen@reachy-mini.local:~/.cache/reachy_cat/frames/{cat,miss,scene}`, Settings.record_frames on for
-  this robot) once there are daytime and cat pictures; ship only if eval_detector shows no lost cats on `cat/`.
+- INT8: **tried and rejected (2026-12-10).** ~35% faster than FP32 on the robot, but no variant kept the
+  accuracy. Test sets: last 40% of the owner's play video (113 frames, unseen by calibration), 288 composites
+  with known cat location, 90 empty robot frames. FP32: 109 video frames with the cat, 80.6% composites,
+  5 stray boxes. Best INT8 (MinMax, first+output convs in float, 90 inputs, threshold 0.22): 110 frames but
+  misses 1 of FP32's, 77.8% composites, 15 stray boxes. Percentile, depthwise-in-float, neck-in-float were all
+  worse; batched MinMax (`--batch`) produced a model that finds nothing. Scores drop ~0.08-0.10 uniformly
+  (quantisation noise in a small net). Next step if ever needed: quantisation-aware training, or calibrate on
+  the robot's own recorded `cat/` and `miss/` pictures. Percentile calibration needs ~10 GB RAM for 90 inputs.
 - Game-over log line `cat detection (...)` splits misses into missed_in_view / out_of_view: decides whether the
   next step is a better model or head aiming that keeps the cat in the picture.

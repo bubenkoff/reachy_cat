@@ -148,18 +148,28 @@ def calibration_images(folder: Path, limit: int = 300, variants: int = 3) -> lis
     return out
 
 
-def float_nodes(path: Path) -> list[str]:
-    """Layers kept in float: the first convolution (raw pixels in) and the output heads (scores, boxes)."""
+def float_nodes(path: Path, keep: str = "ends") -> list[str]:
+    """Layers kept in float. ``ends``: the first convolution (raw pixels in) and the output convolutions
+    (scores, boxes). ``depthwise``: also every depthwise (grouped) convolution. ``neck``: also everything
+    from the feature pyramid on (its resizes, the head). ``neck+depthwise``: both."""
     g = onnx.load(str(path)).graph
     prod = {o: n for n in g.node for o in n.output}
     first = next(n.name for n in g.node if n.op_type == "Conv")
     heads = [prod[n.input[0]].name for n in g.node
              if n.op_type == "Split" and n.input[0] in prod and prod[n.input[0]].op_type == "Conv"
              and any(c.op_type == "Sigmoid" and c.input[0] in n.output for c in g.node)]
-    return [first, *heads]
+    names = [first, *heads]
+    if keep in ("depthwise", "neck+depthwise"):  # grouped convolutions: few weights per channel, cheap anyway
+        names += [n.name for n in g.node if n.op_type == "Conv" and n.name not in names
+                  and any(a.name == "group" and helper.get_attribute_value(a) > 1 for a in n.attribute)]
+    if keep in ("neck", "neck+depthwise"):
+        start = next(i for i, n in enumerate(g.node) if n.op_type == "Resize")
+        names += [n.name for n in g.node[start:] if n.name not in names]
+    return names
 
 
-def quantise(src: Path, dst: Path, images: list[np.ndarray]) -> None:
+def quantise(src: Path, dst: Path, images: list[np.ndarray], method: str = "minmax", keep: str = "ends",
+             batch: int = 0) -> None:
     from onnxruntime.quantization import (
         CalibrationDataReader, CalibrationMethod, QuantFormat, QuantType, quantize_static,
     )
@@ -182,22 +192,33 @@ def quantise(src: Path, dst: Path, images: list[np.ndarray]) -> None:
     pre = dst.with_name(dst.stem + "_pre.onnx")
     quant_pre_process(str(m13), str(pre), skip_symbolic_shape=True)
     m13.unlink()
-    keep_float = float_nodes(pre)
+    keep_float = float_nodes(pre, keep)
     quantize_static(
         str(pre), str(dst), Reader(),
         quant_format=QuantFormat.QDQ, per_channel=True,
         activation_type=QuantType.QUInt8, weight_type=QuantType.QInt8,
-        calibrate_method=CalibrationMethod.Percentile,
+        calibrate_method=CalibrationMethod.Percentile if method == "percentile" else CalibrationMethod.MinMax,
         nodes_to_exclude=keep_float,
-        extra_options={"ActivationSymmetric": False, "WeightSymmetric": True, "CalibPercentile": 99.999},
+        extra_options={
+            "ActivationSymmetric": False, "WeightSymmetric": True,
+            "CalibPercentile": 99.999,  # percentile only
+            **({"CalibMaxIntermediateOutputs": batch} if batch else {}),  # min/max only: in batches (less memory)
+        },
     )
-    print("kept in float:", ", ".join(keep_float))
+    print(f"kept in float: {len(keep_float)} nodes ({keep})")
     pre.unlink()
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--calibration", type=Path, help="folder of camera pictures for the INT8 model")
+    ap.add_argument("--calibration", type=Path, nargs="+", help="folder(s) of camera pictures for the INT8 model")
+    ap.add_argument("--variants", type=int, default=0, help="extra brightness/crop copies per calibration picture")
+    ap.add_argument("--method", choices=("minmax", "percentile"), default="minmax",
+                    help="calibration: min/max (in batches, little memory) or 99.999th percentile (all in memory)")
+    ap.add_argument("--int8-out", type=Path, default=INT8)
+    ap.add_argument("--batch", type=int, default=0, help="min/max calibration in batches of this many (0 = all at once)")
+    ap.add_argument("--keep-float", choices=("ends", "depthwise", "neck", "neck+depthwise"), default="ends",
+                    help="what stays in float besides the first and output layers (see float_nodes)")
     args = ap.parse_args()
     m = onnx.load(str(original_model()))
     weights_out_of_inputs(m)
@@ -210,11 +231,11 @@ def main() -> None:
     onnx.save(m, str(FP32))
     print("wrote", FP32.relative_to(ROOT), f"{FP32.stat().st_size / 1e6:.1f} MB")
     if args.calibration:
-        images = calibration_images(args.calibration)
+        images = [x for folder in args.calibration for x in calibration_images(folder, variants=args.variants)]
         if len(images) < 50:
-            raise SystemExit(f"only {len(images)} calibration pictures in {args.calibration}; want 50+")
-        quantise(FP32, INT8, images)
-        print("wrote", INT8.relative_to(ROOT), f"{INT8.stat().st_size / 1e6:.1f} MB from {len(images)} pictures")
+            raise SystemExit(f"only {len(images)} calibration inputs in {args.calibration}; want 50+")
+        quantise(FP32, args.int8_out, images, args.method, args.keep_float, args.batch)
+        print("wrote", args.int8_out, f"{args.int8_out.stat().st_size / 1e6:.1f} MB from {len(images)} inputs ({args.method})")
 
 
 if __name__ == "__main__":
