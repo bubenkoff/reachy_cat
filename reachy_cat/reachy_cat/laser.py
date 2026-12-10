@@ -24,6 +24,7 @@ log = logging.getLogger(__name__)
 
 ESPRESSIF_USB_VID = 0x303A  # native USB of the ESP32-S3 (AtomS3 Lite)
 KEEPALIVE_S = 0.15
+RECONNECT_S = 1.0  # after the board is lost (unplugged, cable swapped), look for it again this often
 
 
 class Laser(ABC):
@@ -61,14 +62,18 @@ class VirtualLaser(Laser):
 class SerialLaser(Laser):
     name = "serial"
 
-    def __init__(self, port: str):
+    def __init__(self, port: str, find_again: bool = False):
+        """``find_again``: after losing the board, look for it on any port (it can come back under another
+        name, e.g. /dev/ttyACM1 after a cable swap); otherwise reopen ``port``."""
         super().__init__()
-        import serial  # pyserial
-
         self.port = port
-        self._serial = serial.Serial(port, 115200, timeout=0, write_timeout=0.05)
+        self.find_again = find_again
+        self.connected = True
+        self._closed = False
+        self._serial = self._open(port)
         self._last_sent = 0.0
         self._last_set = 0.0
+        self._last_try = 0.0
         self._lock = threading.Lock()
         self._send(0.0)
         # Keepalive from its own thread, so a slow control tick (camera, detector) can't let the firmware
@@ -77,18 +82,49 @@ class SerialLaser(Laser):
         threading.Thread(target=self._keepalive, daemon=True, name="laser-keepalive").start()
         log.info("Laser board on %s", port)
 
+    @staticmethod
+    def _open(port: str):  # type: ignore[no-untyped-def]
+        import serial  # pyserial
+
+        return serial.Serial(port, 115200, timeout=0, write_timeout=0.05)
+
+    def _reconnect(self) -> None:
+        """Try to open the board again (at most every RECONNECT_S)."""
+        now = time.monotonic()
+        if now - self._last_try < RECONNECT_S:
+            return
+        self._last_try = now
+        port = find_laser_port() if self.find_again else self.port
+        if port is None:
+            return
+        try:
+            self._serial = self._open(port)
+        except Exception:
+            return
+        self.port, self.connected = port, True
+        log.info("Laser board back on %s", port)
+
     def _keepalive(self) -> None:
-        while self._serial.is_open:
+        while not self._closed:
             time.sleep(KEEPALIVE_S / 2)
             with self._lock:
                 if self.duty > 0 and time.monotonic() - self._last_set < 1.0 and time.monotonic() - self._last_sent >= KEEPALIVE_S:
                     self._send(self.duty)
 
     def _send(self, duty: float) -> None:
-        try:
-            self._serial.write(f"L {round(duty * 1000)}\n".encode())
-        except Exception as e:  # unplugged or stuck: the firmware watchdog turns the laser off
-            log.warning("Laser write failed: %s", e)
+        if not self.connected:
+            self._reconnect()
+        if self.connected:
+            try:
+                self._serial.write(f"L {round(duty * 1000)}\n".encode())
+            except Exception as e:  # unplugged or stuck: the firmware watchdog turns the laser off
+                log.warning("Laser board lost on %s (%s); looking for it again", self.port, e)
+                self.connected = False
+                self._last_try = time.monotonic()
+                try:
+                    self._serial.close()
+                except Exception:
+                    pass
         self._last_sent = time.monotonic()
 
     def _apply(self, duty: float) -> None:
@@ -104,6 +140,7 @@ class SerialLaser(Laser):
         with self._lock:
             self.duty = 0.0
             self._send(0.0)
+            self._closed = True
             self._serial.close()
 
 
@@ -128,7 +165,7 @@ def open_laser(port_setting: str) -> Laser:
         log.info("No laser board found; using the virtual laser")
         return VirtualLaser()
     try:
-        return SerialLaser(port)
+        return SerialLaser(port, find_again=port_setting == "auto")
     except Exception as e:
         log.warning("Could not open laser on %s (%s); using the virtual laser", port, e)
         return VirtualLaser()
