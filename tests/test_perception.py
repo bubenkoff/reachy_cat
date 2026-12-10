@@ -28,10 +28,13 @@ def head_down(pitch_deg: float = 30.0) -> np.ndarray:
 class FakeDetector:
     model_name = "fake"
 
-    def __init__(self, dets):
-        self.dets = dets
+    def __init__(self, dets, zoomed=()):
+        self.dets, self.zoomed, self.regions = dets, list(zoomed), []
 
-    def detect(self, image, classes):
+    def detect(self, image, classes, region=None):
+        if region is not None:
+            self.regions.append(region)
+            return [d for d in self.zoomed if d.label in classes]
         return [d for d in self.dets if d.label in classes]
 
 
@@ -82,8 +85,42 @@ def test_a_missed_cat_is_told_apart_from_one_out_of_the_picture(perception):
     perception._detect(FakeDetector([]), img, pose, CAM, s, now=11.6)
     assert perception.visibility()["out_of_view"] == 1
 
+    person = Detection(100, 100, 300, 600, 0.9, COCO_PERSON)
+    perception._detect(FakeDetector([cat_box(), person]), img, pose, CAM, s, now=11.7)
+    assert perception.visibility()["person"] == 1  # someone was in the picture too: why nothing was saved
+
     perception.reset_visibility()
     assert perception.visibility() == {}
+
+
+def test_a_far_cat_missed_in_the_whole_picture_is_looked_for_zoomed_in(perception):
+    s = Settings()
+    pose = head_down(10.0)
+    img = np.zeros((H, W, 3), np.uint8)
+    far = np.array([2.0, 0.1])  # a cat 2 m away is small in the picture
+    perception._cat = CatObs(t=10.0, xy=far)
+    base = geometry.project_point([far[0], far[1], s.floor_z], CAM, pose)
+    top = geometry.project_point([far[0], far[1], s.floor_z + 0.25], CAM, pose)
+    cat_h = base[1] - top[1]
+    right_size = Detection(base[0] - cat_h, base[1] - cat_h, base[0] + cat_h, base[1], 0.4, COCO_CAT)
+    too_big = Detection(base[0] - 4 * cat_h, base[1] - 4 * cat_h, base[0] + 4 * cat_h, base[1], 0.9, COCO_CAT)
+
+    det = FakeDetector([], zoomed=[too_big])
+    perception._detect(det, img, pose, CAM, s, now=10.2)
+    assert len(det.regions) == 1  # looked again, zoomed in around the cat
+    x0, y0, cw, ch = det.regions[0]
+    assert x0 <= base[0] <= x0 + cw and y0 <= base[1] <= y0 + ch and cw < W / 2
+    assert perception.visibility() == {"missed_in_view": 1}  # a box of the wrong size is not the cat
+
+    perception._detect(FakeDetector([], zoomed=[right_size]), img, pose, CAM, s, now=10.3)
+    assert perception.visibility() == {"missed_in_view": 1, "seen": 1, "zoomed": 1}
+    assert perception._cat.t == 10.3 and np.linalg.norm(perception._cat.xy - far) < 0.1
+
+    near = np.asarray(geometry.pixel_to_floor(W / 2, H * 0.8, CAM, head_down(30.0), s.floor_z))
+    perception._cat = CatObs(t=10.3, xy=near)  # a near cat is big enough in the whole picture: no zoom
+    det = FakeDetector([])
+    perception._detect(det, img, head_down(30.0), CAM, s, now=10.4)
+    assert det.regions == []
 
 
 def test_pictures_are_saved_by_kind_and_never_with_people(perception, tmp_path):

@@ -28,7 +28,7 @@ from reachy_mini import ReachyMini
 from . import geometry
 from .calibration import Frame
 from .config import Store
-from .detector import COCO_CAT, COCO_PERSON, CatDetector, Detection
+from .detector import COCO_CAT, COCO_PERSON, INPUT_H, INPUT_W, CatDetector, Detection
 from .game import CatObs
 from .recorder import FrameRecorder
 
@@ -46,6 +46,14 @@ PREVIEW_IDLE_S = 2.0  # draw the preview only while a page has asked for it this
 EXPECT_CAT_S = 10.0  # a cat seen this recently is expected where it was (for the miss diagnostic)
 NO_PERSON_S = 3.0  # pictures are saved only when nobody was in view for this long
 TIMING_ALPHA = 0.2  # smoothing of the stage timings
+# Zoom: the whole picture is shrunk 3x for the detector, so a cat more than ~1 m away is only a few dozen
+# pixels there and often missed (or taken for a bird or a dog). When the full picture misses a recently seen
+# cat, the detector looks again at a crop around where it should be, at full resolution. Simulated with the
+# cat's own pictures (tools/simulate_play.py), this finds the cat at 1-2.5 m about twice as often.
+ZOOM_CAT_HEIGHTS = 3.0  # the crop is this many (expected) cat heights tall
+ZOOM_MAX_FRACTION = 0.6  # no zoom when the crop would be this big a part of the picture (it wouldn't zoom)
+ZOOM_SIZE_RANGE = (0.5, 2.0)  # a box found by zooming must be this tall, relative to the expected cat
+CAT_SIZE_M = 0.25  # paws to ears, for the expected cat size in the picture
 
 
 @dataclass
@@ -130,6 +138,8 @@ class Perception:
         self.timings: dict[str, float] = {}  # ms per stage, smoothed: grab, detect, preview
         self.model_name: str | None = None
         self._visibility: Counter[str] = Counter()
+        self._zoom_hits = 0  # of the "seen": found only by zooming in
+        self._person_rounds = 0  # of the counted rounds: someone was in the picture too
         self._recorder: FrameRecorder | None = None
         # True while something needs every camera picture (a laser procedure measuring the dot); otherwise
         # pictures are taken only as often as the detector runs.
@@ -180,13 +190,22 @@ class Perception:
             return self._jpeg
 
     def visibility(self) -> dict[str, int]:
-        """Detection rounds since the last reset: cat seen / in the picture but not found / out of the picture."""
+        """Detection rounds since the last reset: cat seen / in the picture but not found / out of the picture;
+        when there were any, "zoomed" counts the "seen" that only the zoom found, and "person" the rounds with
+        someone in the picture too (no pictures are saved then)."""
         with self._lock:
-            return dict(self._visibility)
+            out = dict(self._visibility)
+            if self._zoom_hits:
+                out["zoomed"] = self._zoom_hits
+            if self._person_rounds:
+                out["person"] = self._person_rounds
+            return out
 
     def reset_visibility(self) -> None:
         with self._lock:
             self._visibility.clear()
+            self._zoom_hits = 0
+            self._person_rounds = 0
 
     def recorded(self) -> dict[str, int] | None:
         return self._recorder.counts() if self._recorder is not None else None
@@ -334,6 +353,27 @@ class Perception:
             return None
         return float(p[0]), float(p[1])
 
+    def _zoom_region(self, pose, cam, floor_z: float, expected: tuple[float, float]):  # type: ignore[no-untyped-def]
+        """The crop to look at again for the expected cat, and the cat's expected height in pixels; None if
+        the cat would be big enough in the full picture already."""
+        prev = self._cat
+        assert prev is not None
+        top = geometry.project_point([prev.xy[0], prev.xy[1], floor_z + CAT_SIZE_M], cam, pose)
+        if top is None:
+            return None
+        cat_h = expected[1] - top[1]
+        if cat_h <= 1:
+            return None
+        ch = max(float(INPUT_H), ZOOM_CAT_HEIGHTS * cat_h)
+        cw = ch * INPUT_W / INPUT_H
+        if cw > ZOOM_MAX_FRACTION * cam.width or ch > ZOOM_MAX_FRACTION * cam.height:
+            return None
+        cw, ch = int(round(cw)), int(round(ch))
+        cx, cy = expected[0], expected[1] - cat_h / 2
+        x0 = int(np.clip(cx - cw / 2, 0, cam.width - cw))
+        y0 = int(np.clip(cy - ch / 2, 0, cam.height - ch))
+        return (x0, y0, cw, ch), cat_h
+
     def _detect(self, detector: CatDetector, frame, pose, cam, s, now: float) -> None:  # type: ignore[no-untyped-def]
         floor_z = s.floor_z
         dets = detector.detect(frame, classes=(COCO_CAT, COCO_PERSON))
@@ -341,10 +381,24 @@ class Perception:
             self._last_person_t = now
         cats = [d for d in dets if d.label == COCO_CAT]
         expected = self._expected_cat_px(pose, cam, floor_z, now)
+        zoomed = None
+        if not cats and isinstance(expected, tuple):
+            zoom = self._zoom_region(pose, cam, floor_z, expected)
+            if zoom is not None:
+                region, cat_h = zoom
+                t0 = time.perf_counter()
+                lo, hi = ZOOM_SIZE_RANGE
+                cats = [d for d in detector.detect(frame, (COCO_CAT,), region) if lo * cat_h <= d.y2 - d.y1 <= hi * cat_h]
+                self._time("zoom", time.perf_counter() - t0)
+                zoomed = list(region)
         outcome = "seen" if cats else ("missed_in_view" if expected else "out_of_view" if expected is None else None)
         if outcome is not None:
             with self._lock:
                 self._visibility[outcome] += 1
+                if cats and zoomed:
+                    self._zoom_hits += 1
+                if any(d.label == COCO_PERSON for d in dets):
+                    self._person_rounds += 1
         if s.record_frames and now - self._last_person_t > NO_PERSON_S:
             kind = {"seen": "cat", "missed_in_view": "miss"}.get(outcome or "", "scene" if outcome is None and not dets else None)
             if kind is not None:
@@ -355,6 +409,8 @@ class Perception:
                     "head_pose": np.asarray(pose).tolist(), "floor_z": floor_z,
                     "detections": [{"label": d.label, "score": d.score, "box": [d.x1, d.y1, d.x2, d.y2]} for d in dets],
                     "expected_cat_px": list(expected) if isinstance(expected, tuple) else None,
+                    "zoom_region": zoomed,
+                    "zoom_detections": [{"score": d.score, "box": [d.x1, d.y1, d.x2, d.y2]} for d in cats] if zoomed else [],
                 }
                 self._recorder.offer(kind, frame, meta, now)
         if not cats:

@@ -222,7 +222,7 @@ class ReachyCat(ReachyMiniApp):
                         log.info("game over; time share: %s", ", ".join(f"{k} {100 * v / total:.0f}%" for k, v in play_reasons.most_common()))
                         vis = perception.visibility()
                         if vis:
-                            n = sum(vis.values())
+                            n = sum(vis.get(k, 0) for k in ("seen", "missed_in_view", "out_of_view")) or 1
                             log.info("game over; cat detection (%d rounds): %s; timings ms: %s", n,
                                      ", ".join(f"{k} {100 * v / n:.0f}%" for k, v in sorted(vis.items())),
                                      {k: round(v) for k, v in perception.timings.items()})

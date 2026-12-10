@@ -49,3 +49,18 @@ def test_letterbox_maps_back_to_the_picture(shape):
     assert blob.shape == (1, 3, INPUT_H, INPUT_W)
     assert abs(w * scale - (INPUT_W - 2 * left)) <= 1 and abs(h * scale - (INPUT_H - 2 * top)) <= 1
     assert scale == min(INPUT_W / w, INPUT_H / h)
+
+
+@pytest.mark.skipif(not IMAGE or not os.path.exists(IMAGE), reason="set REACHY_CAT_TEST_IMAGE to a cat photo")
+def test_a_region_is_looked_at_alone_and_mapped_back():
+    img = cv2.imread(IMAGE)
+    det = CatDetector()
+    whole = det.detect(img)
+    c = whole[0]
+    m = 40
+    x0, y0 = max(0, int(c.x1) - m), max(0, int(c.y1) - m)
+    region = (x0, y0, min(img.shape[1], int(c.x2) + m) - x0, min(img.shape[0], int(c.y2) + m) - y0)
+    zoomed = det.detect(img, region=region)
+    assert zoomed, "the cat is found in a crop around it"
+    z = zoomed[0]
+    assert abs((z.x1 + z.x2) / 2 - (c.x1 + c.x2) / 2) < 30 and abs(z.y2 - c.y2) < 30  # in whole-picture pixels

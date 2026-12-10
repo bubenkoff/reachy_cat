@@ -107,14 +107,25 @@ class CatDetector:
             self._anchors.append(centers)
         self._project = np.arange(REG_MAX + 1, dtype=np.float32)
 
-    def detect(self, bgr: npt.NDArray[np.uint8], classes: tuple[int, ...] = (COCO_CAT,)) -> list[Detection]:
-        """Return detections of the given COCO classes (default: cats), best first."""
+    def detect(
+        self, bgr: npt.NDArray[np.uint8], classes: tuple[int, ...] = (COCO_CAT,),
+        region: tuple[int, int, int, int] | None = None,
+    ) -> list[Detection]:
+        """Return detections of the given COCO classes (default: cats), best first. With ``region``
+        (x, y, width, height), only that part of the picture is looked at, at its full resolution: a
+        zoom for a small, far-away cat. Boxes are in pixels of the whole picture either way."""
+        x0 = y0 = 0
+        if region is not None:
+            x0, y0, rw, rh = region
+            bgr = np.ascontiguousarray(bgr[y0:y0 + rh, x0:x0 + rw])
         h, w = bgr.shape[:2]
         blob, scale, top, left = letterbox(bgr)
         outs = self._infer(blob)
         result: list[Detection] = []
         for cls in classes:
             result += self._decode(outs, cls, scale, top, left, w, h)
+        if x0 or y0:
+            result = [Detection(d.x1 + x0, d.y1 + y0, d.x2 + x0, d.y2 + y0, d.score, d.label) for d in result]
         return sorted(result, key=lambda d: d.score, reverse=True)
 
     def _infer(self, blob):  # type: ignore[no-untyped-def]

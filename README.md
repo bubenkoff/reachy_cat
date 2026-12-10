@@ -87,10 +87,13 @@ the same SKUs at electronics retailers (RobotShop, The Pi Hut, Mouser and others
 - [`mounting.md`](mounting.md) and [`docs/`](docs): where the laser goes on the head, with drawings.
 - [`tests/`](tests): game, aiming, calibration, perception and voice tests (`pytest`), with a simulated cat.
 - [`tools/`](tools): rebuilds the cat detector's model for the robot (`build_detector_model.py`: a 16:9 input,
-  normalisation folded in, optional INT8) and compares any model with the original (`eval_detector.py`).
+  normalisation folded in, optional INT8), compares any model with the original (`eval_detector.py`), and
+  plays simulated games with the real game logic, the real detector and real cat pictures
+  (`simulate_play.py`), to see how often the cat is in the picture and found.
 
-The cat detector is [NanoDet-Plus](https://github.com/RangiLyu/nanodet) (COCO), downloaded on first
-run. The built-in voice phrases are AI-generated (OpenAI text-to-speech).
+The cat detector is [NanoDet-Plus](https://github.com/RangiLyu/nanodet) (COCO), shipped with the app
+(see `reachy_cat/reachy_cat/models/NOTICE.md`). When it misses a far-away cat it just saw, it looks again
+at a zoomed-in crop around where the cat should be. The built-in voice phrases are AI-generated (OpenAI text-to-speech).
 
 ## License
 
